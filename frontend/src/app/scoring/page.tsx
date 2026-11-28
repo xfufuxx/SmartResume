@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons'
 import { useRouter } from 'next/navigation'
 import { resumes, jobs, scoring } from '@/lib/api'
+import { SCORING_ENABLED } from '@/lib/feature-flags'
 import { getToken } from '@/lib/auth'
 import { useTheme } from '@/lib/theme'
 import type { ResumeRecord, ResumeScore } from '@/types'
@@ -105,6 +106,13 @@ export default function ScoringPage() {
       key, value: val as number, ...DIMENSION_META[key],
     }))
   }, [score])
+
+  // 简历评分已在展示层隐藏（见 lib/feature-flags）：直接访问 URL 时退回首页
+  useEffect(() => {
+    if (!SCORING_ENABLED) router.replace('/dashboard')
+  }, [router])
+
+  if (!SCORING_ENABLED) return null
 
   if (!token) return <AuthGate activeKey="scoring" />
 

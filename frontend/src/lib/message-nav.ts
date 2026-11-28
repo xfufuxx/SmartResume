@@ -1,4 +1,5 @@
 import type { MessageItem } from '@/types'
+import { SCORING_ENABLED } from './feature-flags.ts'
 
 export interface MessageTarget {
   /** 目标路由（可带 query 深链参数，用于定位到具体内容） */
@@ -15,7 +16,7 @@ export interface MessageTarget {
  *           → /capability?record=<id> 自动打开该测评报告
  * - optimize 简历优化：ref_id = 优化后的简历记录 id
  *           → /history?id=<id> 高亮定位该条优化记录
- * - score    简历评分：ref_id = 简历 id → /scoring 评分页
+ * - score    简历评分：ref_id = 简历 id → /scoring 评分页（功能已隐藏时返回 null，退化为展开详情）
  * - interview 面试追踪/提醒：ref_id = 面试记录 id（可为空）→ /interviews
  * - warning  异常提醒（如简历解析失败）：ref_id = 简历 id → /resumes 我的简历
  * - vip      会员到期等账户类提醒（历史遗留类型）→ /profile 个人中心
@@ -32,7 +33,7 @@ const MSG_TYPE_TARGETS: Record<string, (msg: MessageItem) => MessageTarget | nul
     path: msg.ref_id ? `/history?id=${encodeURIComponent(msg.ref_id)}` : '/history',
     label: '优化历史',
   }),
-  score: () => ({ path: '/scoring', label: '简历评分' }),
+  score: () => (SCORING_ENABLED ? { path: '/scoring', label: '简历评分' } : null),
   interview: () => ({ path: '/interviews', label: '面试追踪' }),
   warning: () => ({ path: '/resumes', label: '我的简历' }),
   vip: () => ({ path: '/profile', label: '个人中心' }),

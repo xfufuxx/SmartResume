@@ -11,11 +11,12 @@ import {
   EyeOutlined, StarOutlined, StarFilled, MoreOutlined, AppstoreOutlined,
   BarsOutlined, ThunderboltOutlined, TrophyOutlined, FireOutlined,
   FileTextOutlined, BulbOutlined, ClockCircleOutlined, DownloadOutlined, RollbackOutlined,
-  ApartmentOutlined,
+  ApartmentOutlined, SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import { useRouter } from 'next/navigation'
 import { resumes, toBackendUrl, RESUMES_CHANGED_EVENT } from '@/lib/api'
 import { getToken } from '@/lib/auth'
+import { SCORING_ENABLED } from '@/lib/feature-flags'
 import { useTheme } from '@/lib/theme'
 import { formatDate } from '@/lib/utils'
 import { useResumeUpload } from '@/hooks/useResumeUpload'
@@ -807,17 +808,21 @@ export default function ResumeLibrary() {
 
           {/* 右侧：评分环 + 收藏/更多（文档流内排列，绝不重叠；卡片过窄时整块换行） */}
           <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <Progress
-                type="circle"
-                size={48}
-                percent={resume.score ?? undefined}
-                format={() => resume.score ?? '-'}
-                strokeColor={SCORE_COLOR(resume.score)}
-              />
-              <span style={{ fontSize: 11, color: '#94A3B8' }}>评分</span>
-            </div>
-            <Divider type="vertical" style={{ height: 52, margin: 0 }} />
+            {SCORING_ENABLED && (
+              <>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                  <Progress
+                    type="circle"
+                    size={48}
+                    percent={resume.score ?? undefined}
+                    format={() => resume.score ?? '-'}
+                    strokeColor={SCORE_COLOR(resume.score)}
+                  />
+                  <span style={{ fontSize: 11, color: '#94A3B8' }}>评分</span>
+                </div>
+                <Divider type="vertical" style={{ height: 52, margin: 0 }} />
+              </>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {isTrash ? (
                 <Tooltip title="恢复到我的简历">
@@ -916,7 +921,9 @@ export default function ResumeLibrary() {
               <div style={{ fontSize: 11, color: '#94A3B8' }}>匹配度</div>
             </div>
           )}
-          <Progress type="circle" size={44} percent={resume.score ?? undefined} format={() => resume.score ?? '-'} strokeColor={SCORE_COLOR(resume.score)} />
+          {SCORING_ENABLED && (
+            <Progress type="circle" size={44} percent={resume.score ?? undefined} format={() => resume.score ?? '-'} strokeColor={SCORE_COLOR(resume.score)} />
+          )}
           {activeTab === 'recycle' ? (
             <Space>
               <Tooltip title="预览"><Button type="text" icon={<EyeOutlined />} onClick={() => handlePreview(resume)} /></Tooltip>
@@ -1034,7 +1041,7 @@ export default function ResumeLibrary() {
                 options={[
                   { value: 'update_desc', label: '最近修改' },
                   { value: 'update_asc', label: '最早修改' },
-                  { value: 'score_desc', label: '评分最高' },
+                  ...(SCORING_ENABLED ? [{ value: 'score_desc', label: '评分最高' }] : []),
                 ]}
               />
               <span style={{ flex: 1 }} />
@@ -1200,13 +1207,23 @@ export default function ResumeLibrary() {
                   </div>
                 </Col>
                 <Col span={12}>
-                  <div
-                    style={{ borderRadius: 12, padding: 16, background: isDark ? 'linear-gradient(135deg, rgba(48, 209, 88, 0.18), rgba(48, 209, 88, 0.08))' : 'linear-gradient(135deg, #F0FDF4, #DCFCE7)', cursor: 'pointer', textAlign: 'center' }}
-                    onClick={() => router.push('/dashboard')}
-                  >
-                    <TrophyOutlined style={{ fontSize: 20, color: isDark ? '#34C759' : '#10B981' }} />
-                    <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-primary)' }}>简历评分</div>
-                  </div>
+                  {SCORING_ENABLED ? (
+                    <div
+                      style={{ borderRadius: 12, padding: 16, background: isDark ? 'linear-gradient(135deg, rgba(48, 209, 88, 0.18), rgba(48, 209, 88, 0.08))' : 'linear-gradient(135deg, #F0FDF4, #DCFCE7)', cursor: 'pointer', textAlign: 'center' }}
+                      onClick={() => router.push('/scoring')}
+                    >
+                      <TrophyOutlined style={{ fontSize: 20, color: isDark ? '#34C759' : '#10B981' }} />
+                      <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-primary)' }}>简历评分</div>
+                    </div>
+                  ) : (
+                    <div
+                      style={{ borderRadius: 12, padding: 16, background: isDark ? 'linear-gradient(135deg, rgba(255, 149, 0, 0.18), rgba(255, 149, 0, 0.08))' : 'linear-gradient(135deg, #FFF7ED, #FFEDD5)', cursor: 'pointer', textAlign: 'center' }}
+                      onClick={() => router.push('/ats')}
+                    >
+                      <SafetyCertificateOutlined style={{ fontSize: 20, color: isDark ? '#FF9500' : '#F59E0B' }} />
+                      <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-primary)' }}>ATS 体检</div>
+                    </div>
+                  )}
                 </Col>
                 <Col span={12}>
                   <div

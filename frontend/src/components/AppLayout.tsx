@@ -33,6 +33,7 @@ import {
 } from '@ant-design/icons'
 import { useRouter, usePathname } from 'next/navigation'
 import { clearAuth } from '@/lib/auth'
+import { SCORING_ENABLED } from '@/lib/feature-flags'
 import { useTheme } from '@/lib/theme'
 import { messages, search } from '@/lib/api'
 import { resolveMessageTarget } from '@/lib/message-nav'
@@ -101,6 +102,12 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
 ]
+
+/** 按功能开关过滤后的导航：关闭的功能既不出现在侧边栏，也不参与路由预取 */
+const VISIBLE_NAV_GROUPS = NAV_GROUPS.map((group) => ({
+  ...group,
+  items: group.items.filter((it) => it.key !== 'scoring' || SCORING_ENABLED),
+})).filter((group) => group.items.length > 0)
 
 /** 搜索结果分组配色与跳转路径 */
 const SEARCH_GROUPS = [
@@ -583,7 +590,7 @@ export default function AppLayout({
   useEffect(() => {
     if (prefetchedRef.current) return
     prefetchedRef.current = true
-    NAV_GROUPS.forEach((group) =>
+    VISIBLE_NAV_GROUPS.forEach((group) =>
       group.items.forEach((it) => {
         try {
           router.prefetch(it.path)
@@ -671,7 +678,7 @@ export default function AppLayout({
         </div>
 
         <nav className="wb-nav-scroll" aria-label="功能导航" ref={navScrollRef}>
-        {NAV_GROUPS.map((group) => (
+        {VISIBLE_NAV_GROUPS.map((group) => (
           <div key={group.label}>
             <div className="wb-nav-group-label">{group.label}</div>
             {group.items.map((it) => {

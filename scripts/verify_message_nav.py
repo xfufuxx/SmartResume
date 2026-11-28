@@ -3,7 +3,7 @@
 1. 消息中心页：各类型消息点击后路由到对应功能模块
    - job(职位动态)     → /capability?record=<id>，自动打开该测评报告
    - optimize(简历优化) → /history?id=<id>，高亮定位优化记录
-   - score(简历评分)    → /scoring
+   - score(简历评分)    → 功能已隐藏（frontend/src/lib/feature-flags.ts），点击不跳转
    - interview(面试追踪)→ /interviews
    - warning(异常提醒)  → /resumes
    - vip(会员提醒)      → /profile
@@ -229,14 +229,14 @@ with sync_playwright() as p:
     else:
         print("  （无 optimize 消息，跳过）")
 
-    # ── 4. score → /scoring ──
+    # ── 4. score → 不跳转（简历评分已隐藏）──
     if by_type.get("score"):
         goto_messages()
         row = row_filter("简历评分结果")
         row.scroll_into_view_if_needed()
         row.click()
-        wait_path(page, "/scoring")
-        check("score 消息点击后跳转 /scoring", True, page.url)
+        page.wait_for_timeout(1500)
+        check("score 消息点击后不再跳转 /scoring", "/scoring" not in page.url, page.url)
     else:
         print("  （无 score 消息，跳过）")
 
@@ -326,13 +326,17 @@ with sync_playwright() as p:
     page.wait_for_selector("text=查看全部消息", timeout=15000)
     latest = items[0] if items else None
     if latest:
-        TYPE_PATH = {"job": "/capability", "optimize": "/history", "score": "/scoring",
+        # score 已隐藏：点开后不跳转，None 表示「不应离开当前页」
+        TYPE_PATH = {"job": "/capability", "optimize": "/history", "score": None,
                      "interview": "/interviews", "warning": "/resumes", "vip": "/profile",
                      "system": "/messages", "activity": "/messages"}
         expect = TYPE_PATH.get(latest["msg_type"], "/messages")
         page.locator(".ant-dropdown").get_by_text(latest["title"]).first.click()
         page.wait_for_timeout(1500)
-        check("铃铛点击消息跳转目标模块", expect in page.url, f"type={latest['msg_type']} url={page.url}")
+        if expect is None:
+            check("铃铛点击评分消息不跳转（功能已隐藏）", "/scoring" not in page.url, f"url={page.url}")
+        else:
+            check("铃铛点击消息跳转目标模块", expect in page.url, f"type={latest['msg_type']} url={page.url}")
 
     page.goto(f"{WEB}/dashboard", wait_until="domcontentloaded", timeout=90000)
     page.wait_for_timeout(2000)
