@@ -3972,7 +3972,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 84px;
+  max-width: 132px;
   display: inline-flex;
   align-items: center;
 }
@@ -4085,3 +4085,9 @@ body {
   cursor: pointer;
 }
 .match-city-back:hover { background: var(--gray-50); }
+
+.match-city-district-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}

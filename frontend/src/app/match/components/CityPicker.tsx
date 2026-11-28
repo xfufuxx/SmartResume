@@ -26,14 +26,15 @@ export default function CityPicker({ value, onChange }: CityPickerProps) {
   // 面板内正在浏览区县的城市；null = 显示城市网格
   const [browseCity, setBrowseCity] = useState<string | null>(null)
 
-  // 每次展开时，让左列定位到当前城市所属的省（历史值可能不在数据集里）
+  // 每次展开时回到当前选择的层级：左侧定位到所属省份，
+  // 若已选区县则直接展示该城市的区县面板（并高亮所选区县），而不是退回城市列表
   useEffect(() => {
     if (open) {
       const raw = value ?? ''
       const sep = raw.indexOf(CITY_DISTRICT_SEPARATOR)
       const city = (sep > 0 ? raw.slice(0, sep) : raw) || null
       setProvince(findProvinceOfCity(city))
-      setBrowseCity(null)
+      setBrowseCity(city && districtsOfCity(city) ? city : null)
     }
   }, [open, value])
 
@@ -111,6 +112,7 @@ export default function CityPicker({ value, onChange }: CityPickerProps) {
         >
           <LeftOutlined style={{ fontSize: 10 }} /> {browseCity}
         </button>
+        <span className="match-city-district-hint">区县可不选，不选即按全市筛选</span>
       </div>
       <div className="match-city-chips">
         <button
@@ -119,7 +121,7 @@ export default function CityPicker({ value, onChange }: CityPickerProps) {
           data-testid="match-city-district-all"
           onClick={() => select(browseCity)}
         >
-          全市
+          全市（不选区县）
         </button>
         {districts.map((d) => (
           <button

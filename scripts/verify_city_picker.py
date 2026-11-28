@@ -75,11 +75,24 @@ def wait_closed(page) -> None:
 
 
 def open_panel(page) -> None:
-    """状态感知打开：面板已开时不要再点触发按钮（toggle 会把它关掉）。"""
+    """状态感知打开：面板已开时不要再点触发按钮（toggle 会把它关掉）。
+
+    关闭动画期间 is_visible / wait_for(visible) 都会误判为「开着」，
+    因此等动画沉降后再确认一次；仍未打开则重试点击。
+    """
     pop = page.locator('[data-testid="match-city-popover"]')
-    if not pop.is_visible():
-        page.locator('[data-testid="match-city-trigger"]').click()
-    pop.wait_for(state="visible", timeout=5000)
+    trig = page.locator('[data-testid="match-city-trigger"]')
+    for _ in range(4):
+        if not pop.is_visible():
+            trig.click()
+        try:
+            pop.wait_for(state="visible", timeout=1500)
+        except Exception:  # noqa: BLE001 还在动画里，重试
+            continue
+        page.wait_for_timeout(320)  # 沉降：若其实在关闭动画中，此时已隐藏
+        if pop.is_visible():
+            return
+    raise RuntimeError("城市选择面板无法打开")
 
 
 def main() -> int:
@@ -126,7 +139,32 @@ def main() -> int:
                   f"实际为「{trigger}」")
             wait_closed(page)
 
-        # ── 2. 直选城市（无区县数据）：点击直接选中 ──
+        # ── 2. 已选区县后重新打开：应停留在该城市的区县面板并高亮所选 ──
+        print("\n── 重开恢复层级（上海·浦东新区）──")
+        open_panel(page)
+        page.locator(".match-city-province", has_text="上海").first.click()
+        page.locator('[data-testid="match-city-districts"]').wait_for(state="visible", timeout=3000)
+        page.locator('[data-testid="match-city-district"]', has_text="浦东新区").first.click()
+        wait_closed(page)
+        open_panel(page)
+        check("重开后仍显示区县面板", page.locator('[data-testid="match-city-districts"]').is_visible())
+        pudong = page.locator('[data-testid="match-city-district"]', has_text="浦东新区").first
+        check("重开后已选区县高亮", "active" in (pudong.get_attribute("class") or ""))
+        check("重开后省份高亮为上海",
+              "active" in (page.locator(".match-city-province", has_text="上海").first.get_attribute("class") or ""))
+        # 「全市（不选区县）」→ 退回市级，值不含分隔符
+        page.locator('[data-testid="match-city-district-all"]').click()
+        wait_closed(page)
+        trigger = page.locator('[data-testid="match-city-trigger"]').inner_text().strip()
+        check("全市选项退回市级（不含区县）", trigger == "上海", f"实际为「{trigger}」")
+        # 市级状态下重开：显示城市列表而非区县面板？——有区县数据的城市应停在区县面板且「全市」高亮
+        open_panel(page)
+        check("市级值重开显示区县面板", page.locator('[data-testid="match-city-districts"]').is_visible())
+        check("「全市」高亮", "active" in (page.locator('[data-testid="match-city-district-all"]').get_attribute("class") or ""))
+        page.keyboard.press("Escape")
+        wait_closed(page)
+
+        # ── 3. 直选城市（无区县数据）：点击直接选中 ──
         print(f"\n── 直选城市抽查（{len(DIRECT_PICK_SAMPLE)} 个）──")
         for city in DIRECT_PICK_SAMPLE:
             province = province_of(city, provinces)
