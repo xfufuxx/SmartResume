@@ -118,7 +118,13 @@ async def analyze_match(resume_json: dict, job_json: dict) -> dict:
     return json.loads(_require_content(resp, "匹配分析"))
 
 
-async def optimize_resume(resume_json: dict, job_json: dict, strategy: dict, custom_instructions: str | None = None) -> dict:
+async def optimize_resume(
+    resume_json: dict,
+    job_json: dict,
+    strategy: dict,
+    custom_instructions: str | None = None,
+    probe_context: str | None = None,
+) -> dict:
     if not has_valid_api_key():
         ensure_mock_allowed("简历优化")
         return _mock_optimize()
@@ -130,6 +136,10 @@ async def optimize_resume(resume_json: dict, job_json: dict, strategy: dict, cus
     extra = ""
     if custom_instructions and custom_instructions.strip():
         extra = f"\n用户额外要求（优先遵从）：{custom_instructions.strip()}"
+    # 优化前问答：用户本人回答的具体事实（体力/班次/证书/业绩数字等），
+    # 由 job_probe_rules.format_probe_context 生成，已内置「不得编造」约束
+    if probe_context and probe_context.strip():
+        extra += probe_context.strip()
 
     resp = await _call_with_retry(
         _get_client(),

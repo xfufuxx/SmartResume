@@ -101,6 +101,7 @@ CERT_CATALOG: list[CertCatalogItem] = [
     {"category": "工程/建筑/制造", "name": "华为 HCIP-5G / 通信认证", "issuer": "华为", "type": "certificate", "link": "https://e.huawei.com/cn/talentcert", "desc": "5G 与通信工程方向厂商认证"},
     {"category": "工程/建筑/制造", "name": "西门子 SCE 工业自动化认证", "issuer": "西门子", "type": "certificate", "link": "https://www.siemens.com/sce", "desc": "PLC、工业自动化厂商认证，智能制造岗位（SCE 教育合作计划官方页面）"},
     {"category": "工程/建筑/制造", "name": "工业机器人操作与运维职业技能等级证", "issuer": "人社部备案评价机构", "type": "certificate", "link": "https://www.osta.org.cn/", "desc": "工业机器人调试运维岗位技能证书（技能人才评价工作网直达）"},
+    {"category": "工程/建筑/制造", "name": "安全员 C 证（建筑施工企业专职安全生产管理人员）", "issuer": "住建部（属地住建部门）", "type": "certificate", "link": "https://www.mohurd.gov.cn/", "desc": "施工一线安全岗位必备证书，报名与考试以属地住建部门通知为准"},
 
     # ── 网络安全 ──
     {"category": "网络安全", "name": "HCIA-Security 华为网络安全助理认证", "issuer": "华为", "type": "certificate", "link": "https://edu.huaweicloud.com/certificationindex", "desc": "网络安全入门厂商认证，安全运维岗位"},
@@ -113,6 +114,7 @@ CERT_CATALOG: list[CertCatalogItem] = [
     # ── 物流 / 供应链 ──
     {"category": "物流/供应链", "name": "CPLM 物流职业经理证书", "issuer": "中物联", "type": "certificate", "link": "http://www.cplm.org.cn/", "desc": "国内物流供应链行业认证"},
     {"category": "物流/供应链", "name": "注册供应链管理师", "issuer": "中国物流与采购联合会体系", "type": "certificate", "link": "https://www.chinawuliu.com.cn/", "desc": "供应链计划、采购方向职业认证（中国物流与采购联合会官网）"},
+    {"category": "物流/供应链", "name": "特种作业操作证（电工/焊工/高处作业等）", "issuer": "应急管理部", "type": "certificate", "link": "https://www.mem.gov.cn/", "desc": "一线操作岗准入证，报名与复审以属地应急管理部门为准（官网可查政策与查询入口）"},
 
     # ── 医药 / 生物 ──
     {"category": "医药/生物", "name": "执业药师", "issuer": "人社部/药监局", "type": "certificate", "link": "https://www.cpta.com.cn/", "desc": "医药零售、药企合规岗位必备执业证书"},

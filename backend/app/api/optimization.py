@@ -26,6 +26,13 @@ from app.schemas.optimization import (
     ChangeReviewResponse, ChangeApplyRequest,
 )
 from app.services.agent_optimizer import analyze_match, optimize_resume, generate_changes_description
+from app.services.encouragement import build_result_feedback, build_version_stats
+from app.services.job_probe_rules import (
+    build_probe_questions,
+    detect_job_type,
+    format_probe_context,
+    sanitize_answers,
+)
 from app.services.change_review import apply_decisions, compute_changes
 from app.services.optimized_record_cleanup import detach_optimized_record_refs
 from app.services.task_recovery import OPTIMIZE_STALE_SECONDS, is_stale
@@ -45,6 +52,11 @@ _optimize_limiter = RateLimiter(max_requests=3, window_seconds=60)
 
 
 def _to_response(r: OptimizedResume) -> OptimizeResponse:
+    # 情绪价值与版本指标：纯规则、无额外 LLM 调用；老记录同样有值
+    feedback = build_result_feedback(
+        r.original_json, r.optimized_json, r.match_score, seed=r.id
+    )
+    stats = build_version_stats(r.original_json, r.optimized_json)
     return OptimizeResponse(
         id=r.id, resume_id=r.resume_id, job_image_id=r.job_image_id,
         optimized_json=r.optimized_json, original_json=r.original_json,
@@ -58,6 +70,10 @@ def _to_response(r: OptimizedResume) -> OptimizeResponse:
         satisfaction_score=r.satisfaction_score, feedback_text=r.feedback_text,
         parent_record_id=r.parent_record_id, refine_count=r.refine_count,
         deleted_at=r.deleted_at, status=r.status, created_at=r.created_at,
+        highlights=feedback["highlights"],
+        encouragement=feedback["encouragement"],
+        next_step=feedback["next_step"],
+        version_stats=stats,
     )
 
 
@@ -90,10 +106,16 @@ async def optimize(
     category = _guess_category(job_title)
 
     match_result = await analyze_match(resume.parsed_json, job.parsed_job_json)
+    # 优化前问答 → 提示词片段（按该岗位的题目白名单过滤，未知 key 一律丢弃）
+    probe_context = None
+    if body.probe_answers:
+        probe = build_probe_questions(job.parsed_job_json)
+        probe_context = format_probe_context(body.probe_answers, probe) or None
     optimized = await optimize_resume(
         resume.parsed_json, job.parsed_job_json,
         match_result.get("rewrite_strategy", {}),
         body.custom_instructions,
+        probe_context,
     )
     changes = await generate_changes_description(resume.parsed_json, optimized)
 
@@ -331,6 +353,99 @@ async def optimize_quick(
     ))
 
     return {"task_id": task_id, "status": "pending"}
+
+
+@router.get("/probe")
+async def get_optimize_probe(
+    job_image_id: str = Query(..., description="目标岗位 ID"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """优化前针对性提问：按岗位类型动态生成（规则驱动，零 LLM、不耗额度）。
+
+    前端在提交优化前调用；用户可跳过，跳过时优化行为与旧版一致。
+    """
+    job_result = await db.execute(
+        select(JobImage).where(JobImage.id == job_image_id, JobImage.user_id == user.id)
+    )
+    job = job_result.scalar_one_or_none()
+    if not job:
+        raise app_err("JOB_NOT_FOUND")
+    job_json = job.parsed_job_json or {}
+    probe = build_probe_questions(job_json)
+    probe["job_title"] = job_json.get("title") or getattr(job, "user_remark", "") or ""
+    probe["job_type"] = probe.get("job_type") or detect_job_type(job_json)
+    return probe
+
+
+@router.get("/versions")
+async def list_resume_versions(
+    resume_id: str = Query(..., description="简历 ID"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """同一份简历的多个岗位版本（版本对比页数据源）。
+
+    返回客观指标与两条亮点，前端并排对比；`recommended_id` 为匹配分最高的版本
+    （仅作参考，用户仍可自行选择投递）。
+    """
+    resume_result = await db.execute(
+        select(Resume).where(Resume.id == resume_id, Resume.user_id == user.id)
+    )
+    if not resume_result.scalar_one_or_none():
+        raise app_err("RESUME_NOT_FOUND")
+
+    rows = (
+        await db.execute(
+            select(OptimizedResume)
+            .where(
+                OptimizedResume.user_id == user.id,
+                OptimizedResume.resume_id == resume_id,
+                OptimizedResume.deleted_at.is_(None),
+            )
+            .order_by(OptimizedResume.created_at.desc())
+            .limit(30)
+        )
+    ).scalars().all()
+
+    versions = []
+    recommended_id = None
+    best_score = -1
+    for record in rows:
+        feedback = build_result_feedback(
+            record.original_json, record.optimized_json, record.match_score, seed=record.id
+        )
+        stats = build_version_stats(record.original_json, record.optimized_json)
+        if isinstance(record.match_score, int) and record.match_score > best_score:
+            best_score = record.match_score
+            recommended_id = record.id
+        versions.append(
+            {
+                "id": record.id,
+                "job_title": record.job_title,
+                "company": record.company,
+                "category": record.category,
+                "match_score": record.match_score,
+                "created_at": record.created_at.isoformat() if record.created_at else None,
+                "thumbnail_url": record.thumbnail_url,
+                "template": record.template,
+                "pdf_url": record.pdf_url,
+                "status": record.status,
+                "highlights": feedback["highlights"][:2],
+                "version_stats": stats,
+                "summary": (record.optimized_json or {}).get("summary", "")[:160],
+                "skills": [
+                    str(s) for s in ((record.optimized_json or {}).get("skills") or [])[:10]
+                ],
+            }
+        )
+
+    return {
+        "resume_id": resume_id,
+        "total": len(versions),
+        "recommended_id": recommended_id,
+        "versions": versions,
+    }
 
 
 @router.get("/{opt_id}", response_model=OptimizeResponse)
@@ -1027,7 +1142,9 @@ async def optimize_async(
     }))
 
     # 后台异步执行（登记到任务表，便于「停止优化」时立即取消）
-    _spawn_task(task_id, _run_optimize_task(task_id, user.id, resume, job, body.custom_instructions, body.template))
+    _spawn_task(task_id, _run_optimize_task(
+        task_id, user.id, resume, job, body.custom_instructions, body.template, body.probe_answers
+    ))
 
     return {"task_id": task_id, "status": "pending"}
 
@@ -1133,6 +1250,7 @@ async def _run_optimize_task(
     job: JobImage,
     custom_instructions: str | None,
     template: str | None = None,
+    probe_answers: dict | None = None,
 ):
     """后台执行优化任务，完成后更新 Redis 状态"""
     from app.database import async_session_factory
@@ -1157,10 +1275,17 @@ async def _run_optimize_task(
 
         await _update_status_impl(redis, task_key, "processing", "正在优化简历内容...")
 
+        probe_context = None
+        if probe_answers:
+            probe_context = format_probe_context(
+                probe_answers, build_probe_questions(job.parsed_job_json)
+            ) or None
+
         optimized = await optimize_resume(
             resume.parsed_json, job.parsed_job_json,
             match_result.get("rewrite_strategy", {}),
             custom_instructions,
+            probe_context,
         )
 
         await _update_status_impl(redis, task_key, "processing", "正在生成修改说明...")

@@ -107,6 +107,9 @@ LINK_WHITELIST_PREFIXES = (
     "https://www.nmpa.gov.cn",
     "https://home.pearsonvue.com/huawei",
     "https://www.autodesk.com/certification",
+    # ── 蓝领 / 工程类准入证官方入口（部委官网，无第三方落地页）──
+    "https://www.mem.gov.cn",
+    "https://www.mohurd.gov.cn",
 )
 
 _VALID_CATEGORIES = {"证书", "课程", "竞赛", "其他"}

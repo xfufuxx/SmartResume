@@ -541,6 +541,30 @@ export default function OptimizationDetailPage() {
           </Card>
         ) : (
           <>
+            {!!detail.highlights?.length && (
+              <div data-testid="history-feedback">
+                <Card title="这次改写的亮点" style={{ marginBottom: 16 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {detail.highlights.map((h) => (
+                      <div key={h} style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.7 }}>· {h}</div>
+                    ))}
+                  </div>
+                  {detail.encouragement && (
+                    <div style={{
+                      marginTop: 10, fontSize: 13, color: 'var(--primary-600)',
+                      background: 'var(--primary-50, rgba(37, 99, 235, 0.08))',
+                      borderRadius: 8, padding: '10px 12px', lineHeight: 1.7,
+                    }}>
+                      {detail.encouragement}
+                    </div>
+                  )}
+                  {detail.next_step && (
+                    <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-tertiary)' }}>{detail.next_step}</div>
+                  )}
+                </Card>
+              </div>
+            )}
+
             {detail.changes_description && (
               <Card title="修改说明" style={{ marginBottom: 16 }}>
                 <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--gray-100)', padding: 12, borderRadius: 8, margin: 0 }}>

@@ -30,6 +30,8 @@ import {
   CameraOutlined,
   QrcodeOutlined,
   EditOutlined,
+  ReadOutlined,
+  SwapOutlined,
 } from '@ant-design/icons'
 import { useRouter, usePathname } from 'next/navigation'
 import { clearAuth } from '@/lib/auth'
@@ -90,6 +92,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'scoring', label: '简历评分', icon: <TrophyOutlined />, path: '/scoring' },
       { key: 'capability', label: '岗位能力测评', icon: <ExperimentOutlined />, path: '/capability' },
       { key: 'certs', label: '证书推荐', icon: <BookOutlined />, path: '/certs' },
+      { key: 'learning', label: '学习路线', icon: <ReadOutlined />, path: '/learning' },
       { key: 'batch', label: '批量优化', icon: <SnippetsOutlined />, path: '/batch' },
     ],
   },
@@ -98,6 +101,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { key: 'interviews', label: '面试追踪', icon: <MessageOutlined />, path: '/interviews' },
       { key: 'history', label: '历史记录', icon: <HistoryOutlined />, path: '/history' },
+      { key: 'versions', label: '版本对比', icon: <SwapOutlined />, path: '/versions' },
       { key: 'recycle', label: '回收站', icon: <DeleteOutlined />, path: '/recycle' },
     ],
   },

@@ -29,6 +29,10 @@ AI 对话润色、AI 职业照、二维码工具、56 套简历模板与可视�
 | 投递管理（邮件 / 表单 / 引导三通道） | `api/applications.py` + `services/delivery_email.py` `form_delivery.py` `guide_pack.py` | 已接入（email 通道 Redis 日额 20；**表单通道合规红线 = 无自动提交**） |
 | 站内通信 / 邮件模板 | `api/communications.py` `api/email_templates.py` + `services/email_service.py` `imap_poller.py` `email_suppression.py` | 已接入 |
 | 批量优化 | `api/batch.py` | 已接入 |
+| 优化前针对性提问（按岗位类型出题，答案注入优化） | `api/optimization.py` + `services/job_probe_rules.py` | 已接入（规则驱动，9 类岗位 + 通用题；`GET /api/optimize/probe`） |
+| 学习推荐路线（阶段化学习路径 + 视频/文章/课程资源） | `api/learning.py` + `services/learning_path.py` `prompts/learning_path.py` | 已接入（LLM 生成 + 规则降级；资源链接走资源库/白名单校验，证书联动 `/certs`） |
+| 多岗位版本对比 | `GET /api/optimize/versions` + 前端 `/versions` | 已接入（客观指标 + 亮点 + 推荐版本 + 两版并排对比） |
+| 结果情绪价值（亮点 / 鼓励 / 下一步） | `services/encouragement.py` | 已接入（确定性文案，基于真实差异，不虚构成果） |
 | AI 对话润色（编辑器内悬浮窗 PolishDock） | `api/polish.py` + `services/polish_chat.py` + `components/polish/PolishDock.tsx` | 已接入（SSE 流式、建议一键应用、**智能感知编辑器当前草稿**；独立 /polish 页已移除） |
 | AI 职业照 | `api/ai_photo.py` + `services/ai_photo.py` | 已接入（Key 不落库、Redis 日额 20 失败退还） |
 | 二维码工具（生成 + 简历页脚注入） | 前端 `/qrcode` + `services/qr_footer.py` | 已接入（结构感知注入：二维码紧跟正文内容列，不新增页） |
@@ -154,13 +158,13 @@ flowchart TB
 │       ├── lib/api.ts              # axios 客户端 + 全部接口封装
 │       ├── lib/templates-register.tsx  # 56 套模板前端唯一注册入口
 │       ├── lib/layout/             # 可视化排版引擎（buildLayout / renderHtml / paging / estimate…）
-│       ├── app/                    # 31 个页面（/ · /resumes · /jobs · /match · /batch · /ats
-│       │                           #   /scoring · /interview · /interviews · /applications
-│       │                           #   /capability · /qrcode · /photo · /history/[id]
+│       ├── app/                    # 33 个页面（/ · /resumes · /jobs · /match · /batch · /ats
+│       │                           #   /learning · /versions · /scoring · /interview · /interviews
+│       │                           #   /applications · /capability · /qrcode · /photo · /history/[id]
 │       │                           #   /templates · /messages · /recycle · /admin …）
 │       ├── components/             # 通用组件 + optimize/ + ios/ + layout-editor/ + polish/PolishDock
 │       └── types/                  # TypeScript 类型
-├── scripts/                        # 49 个 verify_*.py E2E / 守护脚本（pytest 之外的回归基线）
+├── scripts/                        # 47 个 verify_*.py E2E / 守护脚本（pytest 之外的回归基线）
 ├── docker/
 │   ├── docker-compose.yml          # db / redis / backend / frontend
 │   └── nginx.conf
@@ -261,7 +265,7 @@ middleware 只判 cookie 有无票 → 前端 AuthGatekeeper 全局门 + 单飞�
 | `/api/user` | `GET /profile` `PUT /profile` `POST /avatar` `GET /export-data` | 个人资料 |
 | `/api/resumes` | `POST /upload` `GET /stats` `GET /trash` `POST /batch-delete` | 简历 CRUD / 收藏 / 回收站 |
 | `/api/jobs` | `POST /upload` `GET /categories` `PUT /{id}/primary` | 岗位 JD 管理与解析 |
-| `/api/optimize` | `POST /` `POST /quick` `GET /diff` `POST /render` `save` `export-layout` | 优化核心链路 + 排版画布回写 |
+| `/api/optimize` | `POST /` `POST /quick` `GET /diff` `POST /render` `GET /probe` `GET /versions` `save` `export-layout` | 优化核心链路 + 优化前提问 + 多版本指标 + 排版画布回写 |
 | `/api/match` | `POST /` `POST /rank` | 人岗匹配度（rank 含 `skipped_items` 未解析岗位明细） |
 | `/api/applications` | `POST /` `POST /{id}/withdraw` | 投递管理（三通道，防重 409） |
 | `/api/interview-tracks` | — | 面试追踪看板 |
@@ -273,6 +277,7 @@ middleware 只判 cookie 有无票 → 前端 AuthGatekeeper 全局门 + 单飞�
 | `/api/optimization/{id}/refine` | — | 精炼改写 |
 | `/api/interview` | `POST /sessions` `POST /sessions/{id}/chat`(SSE) `GET /sessions` `GET /bookmarks` | 模拟押题（对话式；`POST /generate` 为旧快速押题） |
 | `/api/capability` | `GET /jobs` `POST /jobs/{id}/assessments` `GET /ranking` | 岗位能力测评 |
+| `/api/learning` | `GET /job-types` `POST /path` | 学习推荐路线（阶段化路径 + 资源，限流 3/60s） |
 | `/api/templates` | — | 56 套简历模板（元数据 / 预览） |
 | `/api/ai-photo` | `POST /generate` | AI 职业照 |
 | `/api/polish` | `POST /sessions` `POST /chat`(SSE) `GET /sessions` | AI 对话润色（chat 支持携带编辑器草稿 context） |

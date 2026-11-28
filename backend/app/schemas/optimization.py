@@ -15,6 +15,9 @@ class OptimizeRequest(BaseModel):
     job_image_id: Optional[str] = None
     custom_instructions: Optional[str] = None
     template: Optional[str] = None  # 模板方案: 不传则自动选择
+    # 优化前针对性问答的回答：{question_id: answer}
+    # 由 /api/optimize/probe 生成问题，答案随请求回传并注入优化提示词
+    probe_answers: Optional[dict] = None
 
 
 class QuickOptimizeRequest(BaseModel):
@@ -65,6 +68,12 @@ class OptimizeResponse(BaseModel):
     deleted_at: Optional[datetime] = None
     status: str
     created_at: Optional[datetime] = None
+    # 情绪价值：基于真实差异的正反馈 / 鼓励语 / 下一步建议（纯规则计算，见 services/encouragement.py）
+    highlights: list[str] = []
+    encouragement: Optional[str] = None
+    next_step: Optional[str] = None
+    # 版本对比用客观指标：技能数 / 量化条数 / 要点数 / 新增技能数
+    version_stats: Optional[dict] = None
 
 
 class SatisfactionFeedbackRequest(BaseModel):

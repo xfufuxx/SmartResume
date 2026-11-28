@@ -32,6 +32,7 @@ import MatchGauge, { levelMeta } from '@/components/optimize/MatchGauge'
 import MetricStat from '@/components/optimize/MetricStat'
 import OptimizeDiffModal from '@/components/optimize/OptimizeDiffModal'
 import ChangeReviewModal from '@/components/optimize/ChangeReviewModal'
+import OptimizeProbe from '@/components/optimize/OptimizeProbe'
 import { LayoutEditor } from '@/components/layout-editor'
 import { buildLayout, type ResumeLike } from '@/lib/layout/buildLayout'
 import { parseLayout } from '@/lib/layout/serialize'
@@ -115,6 +116,9 @@ export default function Home() {
     if (t && TemplateRegistry.get(t)) setSelectedTemplate(t)
   }, [])
   const [result, setResult] = useState<OptimizeResult | null>(null)
+  // 优化前针对性问答的回答（按岗位动态出题，可跳过）
+  const [probeAnswers, setProbeAnswers] = useState<Record<string, string>>({})
+  const handleProbeChange = useCallback((answers: Record<string, string>) => setProbeAnswers(answers), [])
   /** 前后对比弹窗：只在优化彻底完成后打开 */
   const [diffModalOpen, setDiffModalOpen] = useState(false)
   /** 逐条确认弹窗（AI 建议 → 用户确认 → 新版本） */
@@ -455,7 +459,8 @@ export default function Home() {
     beginRun()
     try {
       const taskRes = await optimize.runAsync(
-        resumeId, jobId, instructions || buildInstructions() || undefined, selectedTemplate, controller.signal,
+        resumeId, jobId, instructions || buildInstructions() || undefined,
+        selectedTemplate, controller.signal, probeAnswers,
       )
       // 用户在「提交请求还没返回」的窗口里点了停止：忽略这次迟到响应
       if (cancelledRef.current) return
@@ -471,7 +476,7 @@ export default function Home() {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || '提交优化任务失败'
       message.error(`优化失败: ${msg}`)
     }
-  }, [resumeId, jobId, selectedTemplate, result, blockedByRunning, beginRun, finishRun, startTaskPolling, buildInstructions])
+  }, [resumeId, jobId, selectedTemplate, result, blockedByRunning, beginRun, finishRun, startTaskPolling, buildInstructions, probeAnswers])
 
   /** 全部应用：标记全部建议，并在条件具备时按最新要求重新优化 */
   const handleApplyAll = useCallback(() => {
@@ -678,6 +683,11 @@ export default function Home() {
               </Card>
             </div>
 
+            {/* 优化前针对性提问：按岗位类型动态出题，答案随优化一起提交 */}
+            {jobData && jobId && (
+              <OptimizeProbe jobId={jobId} onChange={handleProbeChange} />
+            )}
+
             {/* 立即优化 */}
             <div className="opt-runbar">
               <Button
@@ -734,12 +744,38 @@ export default function Home() {
                 title={<span className="opt-card-title">优化说明</span>}
                 extra={<Button type="link" onClick={() => router.push(`/history/${result.id}`)}>查看详情</Button>}
               >
+                {!!result.highlights?.length && (
+                  <div data-testid="opt-feedback" style={{ marginBottom: 12 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
+                      <CheckCircleFilled style={{ color: 'var(--success-500)', marginRight: 6 }} />
+                      这次改写带来了什么
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {result.highlights.map((h) => (
+                        <div key={h} style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.7 }}>· {h}</div>
+                      ))}
+                    </div>
+                    {result.encouragement && (
+                      <div style={{
+                        marginTop: 8, fontSize: 12, color: 'var(--primary-600)',
+                        background: 'var(--primary-50, rgba(37, 99, 235, 0.08))',
+                        borderRadius: 8, padding: '8px 10px', lineHeight: 1.7,
+                      }}>
+                        {result.encouragement}
+                      </div>
+                    )}
+                    {result.next_step && (
+                      <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text-tertiary)' }}>{result.next_step}</div>
+                    )}
+                  </div>
+                )}
                 <pre className="opt-result-text">
                   {result.changes_description || '简历 PDF 已生成，可点击「导出 PDF」下载。'}
                 </pre>
                 <Space wrap>
                   <Button type="primary" icon={<DownloadOutlined />} onClick={handleExportPdf}>下载简历 PDF</Button>
                   <Button onClick={() => router.push(`/history/${result.id}`)}>查看逐条对比</Button>
+                  <Button onClick={() => router.push('/versions')}>对比其他岗位版本</Button>
                 </Space>
               </Card>
             )}

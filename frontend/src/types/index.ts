@@ -450,6 +450,19 @@ export interface OptimizeResult {
   feedback_text?: string
   parent_record_id?: string
   refine_count: number
+  /** 基于真实差异的正反馈（技能/量化/结构/匹配分），结果页情绪位使用 */
+  highlights?: string[]
+  /** 鼓励语（确定性生成，同一版本不变） */
+  encouragement?: string
+  /** 下一步建议（引导到匹配罗盘 / 学习路线 / 模拟面试） */
+  next_step?: string
+  /** 版本对比客观指标 */
+  version_stats?: {
+    skill_count: number
+    quantified_count: number
+    point_count: number
+    new_skill_count: number
+  }
   deleted_at?: string
   status: string
   created_at?: string

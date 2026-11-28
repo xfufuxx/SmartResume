@@ -10,7 +10,7 @@ import {
   BulbOutlined, CheckCircleFilled, ReloadOutlined, RocketOutlined,
   BookOutlined, ThunderboltOutlined, SearchOutlined,
 } from '@ant-design/icons'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import AppLayout from '@/components/AppLayout'
 import AuthGate from '@/components/AuthGate'
 import CertPicker from '@/components/certs/CertPicker'
@@ -77,8 +77,12 @@ function GapItems({
   )
 }
 
-export default function CertRecommendPage() {
+function CertRecommendInner() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  // 来自学习路线（/learning）的联动参数：job_id 预选岗位，focus 高亮对应推荐
+  const urlJobId = searchParams.get('job_id') || ''
+  const focusParam = searchParams.get('focus') || ''
   const [token, setToken] = useState<string | null>(null)
   const [resumeList, setResumeList] = useState<ResumeRecord[]>([])
   const [jobList, setJobList] = useState<JobOption[]>([])
@@ -117,7 +121,10 @@ export default function CertRecommendPage() {
         setJobList(js)
         const p = rs.find((r) => r.is_primary) || rs[0]
         if (p) setResumeId(p.id)
-        if (js[0]) setJobId(js[0].id)
+        // 学习路线带过来的岗位优先；否则用第一个已解析岗位
+        const preset = js.find((j) => j.id === urlJobId)
+        if (preset) setJobId(preset.id)
+        else if (js[0]) setJobId(js[0].id)
       } catch {
         message.error('加载简历 / 岗位数据失败')
       } finally {
@@ -129,7 +136,7 @@ export default function CertRecommendPage() {
     certs.catalog()
       .then((res) => setCatalog(res.data as CertCatalogResult))
       .catch(() => setCatalog({ categories: [], items: [] }))
-  }, [token])
+  }, [token, urlJobId])
 
   // 换简历时自动带出其证书：新版解析器的 certificates 字段优先，
   // 旧数据用 raw_text / summary / skills 启发式兜底识别。
@@ -451,7 +458,12 @@ export default function CertRecommendPage() {
                   const lv = LEVEL_META[r.level] || LEVEL_META['入门级']
                   return (
                     <Col xs={24} md={12} xl={8} key={`${r.title}-${idx}`} style={{ display: 'flex' }}>
-                      <article className="certs-card" data-testid={`certs-rec-item-${idx}`}>
+                      <article
+                        className={`certs-card${
+                          focusParam && (r.title.includes(focusParam) || focusParam.includes(r.title)) ? ' is-focus' : ''
+                        }`}
+                        data-testid={`certs-rec-item-${idx}`}
+                      >
                         <div className="certs-card-top">
                           <span className="certs-rank">{r.priority}</span>
                           <span className="certs-pill" style={{ color: cat.color, background: cat.bg }}>
@@ -754,6 +766,10 @@ export default function CertRecommendPage() {
         :global([data-theme="dark"] .certs-tag.is-gap) { color: #FFB454; }
 
         /* ── 推荐卡片 ── */
+        .certs-card.is-focus {
+          border-color: var(--primary-500);
+          box-shadow: 0 0 0 2px var(--primary-100, rgba(37, 99, 235, 0.18));
+        }
         .certs-card {
           flex: 1; width: 100%; display: flex; flex-direction: column;
           padding: 16px 17px 14px;
@@ -870,5 +886,17 @@ export default function CertRecommendPage() {
         }
       `}</style>
     </AppLayout>
+  )
+}
+
+/**
+ * useSearchParams 需要 Suspense 边界（Next.js 预渲染要求）；
+ * 页面主体在 Inner 组件里，外层层只负责兜住 Suspense。
+ */
+export default function CertRecommendPage() {
+  return (
+    <React.Suspense fallback={<div style={{ padding: 48, textAlign: 'center' }}><Spin /></div>}>
+      <CertRecommendInner />
+    </React.Suspense>
   )
 }

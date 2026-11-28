@@ -456,13 +456,20 @@ export const optimize = {
       job_image_id: jobImageId,
       custom_instructions: customInstructions || null,
     }),
-  runAsync: (resumeId: string, jobImageId: string, customInstructions?: string, template?: string, signal?: AbortSignal) =>
+  runAsync: (resumeId: string, jobImageId: string, customInstructions?: string, template?: string, signal?: AbortSignal, probeAnswers?: Record<string, string>) =>
     api.post('/api/optimize/async', {
       resume_id: resumeId,
       job_image_id: jobImageId,
       custom_instructions: customInstructions || null,
       template: template || null,
+      probe_answers: probeAnswers && Object.keys(probeAnswers).length ? probeAnswers : null,
     }, { signal }),
+  /** 优化前针对性提问（规则驱动，零 LLM、不耗额度） */
+  probe: (jobImageId: string) =>
+    api.get('/api/optimize/probe', { params: { job_image_id: jobImageId } }),
+  /** 同一份简历的多个岗位版本（版本对比页） */
+  versions: (resumeId: string) =>
+    api.get('/api/optimize/versions', { params: { resume_id: resumeId } }),
   /** 一键优化：使用个人中心保存的简历文本和岗位文本直接优化 */
   quick: (resumeText: string, jobText: string, customInstructions?: string, template?: string, signal?: AbortSignal) =>
     api.post('/api/optimize/quick', {
@@ -529,8 +536,19 @@ export const matching = {
 }
 
 /** 证书与学习方向推荐（LLM，按人岗差距生成，链接经白名单校验）；生成较慢，超时放宽到 10.5 分钟 */
-export const certs = {
-  recommend: (body: {
+/** 学习推荐路线：目标岗位 → 分阶段路径 + 视频/文章/课程资源 */
+export const learning = {
+  /** 可选岗位类型（与后端规则表同一事实源） */
+  jobTypes: () => api.get('/api/learning/job-types'),
+  /**
+   * 生成学习路线。resume_id 必填；job_id 与 job_type 至少给一个。
+   * 首次生成可能要等模型 1~3 分钟，超时放宽到 5 分钟。
+   */
+  path: (body: { resume_id: string; job_id?: string; job_type?: string }) =>
+    api.post('/api/learning/path', body, { timeout: 300000 }),
+}
+
+export const certs = {  recommend: (body: {
     resume_id: string
     job_id: string
     existing_certifications?: string
