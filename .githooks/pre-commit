@@ -29,3 +29,11 @@ if ! "$PY" "$ROOT/scripts/check_template_sync.py" -q; then
   echo "  SOP: docs/jadeAI模板体系升级交付文档.md" >&2
   exit 1
 fi
+
+# 城市区县数据由脚本生成，城市清单改动后必须重新生成（否则新增城市没有第三级）
+if ! "$PY" "$ROOT/scripts/gen_city_districts.py" --check >/dev/null 2>&1; then
+  echo "" >&2
+  echo "[pre-commit] frontend/src/lib/cities-data.ts 与数据源不一致。" >&2
+  echo "  请运行：$PY scripts/gen_city_districts.py" >&2
+  exit 1
+fi

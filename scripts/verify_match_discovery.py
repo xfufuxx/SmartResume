@@ -106,13 +106,16 @@ def main() -> int:
         page.wait_for_timeout(300)
         check("直辖市点击出现区县面板", page.locator('[data-testid="match-city-districts"]').count() == 1)
         check("直辖市区县面板有「全市」", page.locator('[data-testid="match-city-district-all"]').count() == 1)
-        # 无区县数据的城市：点击直接选中（山东 → 烟台）；面板此刻仍是打开的，无需再点触发按钮
+        # 全部城市都有区县：非重点城市（山东 → 烟台）同样进入区县面板，「全市」退回市级值
         page.wait_for_timeout(400)
         page.locator('.match-city-province', has_text="山东").first.click()
         page.wait_for_timeout(300)
         page.locator('[data-testid="match-city-option"]', has_text="烟台").first.click()
         page.wait_for_timeout(300)
-        check("无区县数据城市直接选中", "烟台" in page.locator('[data-testid="match-city-trigger"]').inner_text())
+        check("非重点城市也进入区县面板（烟台）", page.locator('[data-testid="match-city-districts"]').count() == 1)
+        page.locator('[data-testid="match-city-district-all"]').click()
+        page.wait_for_timeout(300)
+        check("「全市」写回市级值", page.locator('[data-testid="match-city-trigger"]').inner_text().strip() == "烟台")
         # 清除
         page.locator('[data-testid="match-city-trigger"]').click()
         page.wait_for_timeout(400)

@@ -3983,7 +3983,7 @@ body {
 }
 .match-city-clear:hover { color: var(--text-secondary); }
 
-.match-city-panel { width: 470px; max-width: calc(92vw); }
+.match-city-panel { width: 520px; max-width: calc(92vw); }
 .match-city-hot { display: flex; gap: 10px; padding: 12px 14px 10px; align-items: flex-start; }
 .match-city-cat {
   flex-shrink: 0;
@@ -4013,10 +4013,15 @@ body {
   color: #fff;
 }
 .match-city-divider { height: 1px; background: var(--border-light); }
-.match-city-cascade { display: flex; height: 230px; }
+/* 级联区高度由右侧内容决定（区县多的城市到 330px 封顶并内部滚动），
+   省份列绝对定位撑满，避免 31 个省份把容器高度顶到最大、只有 3 个区县时留一大片空白 */
+.match-city-cascade { --match-city-prov-w: 118px; position: relative; display: flex; min-height: 200px; max-height: 330px; }
 .match-city-provinces {
-  width: 118px;
-  flex-shrink: 0;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--match-city-prov-w);
   overflow-y: auto;
   border-right: 1px solid var(--border-light);
   padding: 6px 0;
@@ -4040,8 +4045,10 @@ body {
 }
 .match-city-right {
   flex: 1;
+  margin-left: calc(var(--match-city-prov-w) + 1px);
   padding: 10px 12px;
   overflow-y: auto;
+  max-height: 330px;
 }
 .match-city-hint {
   font-size: 12px;
@@ -4064,8 +4071,8 @@ body {
 
 @media (max-width: 767px) {
   .match-city-panel { width: calc(92vw); }
-  .match-city-provinces { width: 96px; }
-  .match-city-cascade { height: 200px; }
+  .match-city-cascade { --match-city-prov-w: 96px; max-height: 280px; }
+  .match-city-right { max-height: 280px; }
 }
 
 /* 城市级联第三级：区县 */
