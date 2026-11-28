@@ -127,6 +127,12 @@ def main() -> int:
                     page.wait_for_timeout(4000)
                     check("跳转证书页", "/certs" in page.url, page.url)
                     check("证书页带上岗位/方向参数", ("job_id=" in page.url or "focus=" in page.url), page.url)
+                    # 页面真的渲染出来（useSearchParams 需 Suspense 边界，渲染失败时 URL 断言仍会过）
+                    check("证书页副标题渲染", page.get_by_text("基于简历与目标岗位的差距").count() > 0)
+                    check("证书页资源库区块渲染", page.get_by_text("行业证书资源库").count() > 0)
+                    if "job_id=" in page.url:
+                        picked = page.locator('[data-testid="certs-job-select"] .ant-select-selection-item')
+                        check("岗位已按链接预选", picked.count() > 0, page.url)
                 else:
                     print("  （无阶段证书按钮，跳过联动）")
 
