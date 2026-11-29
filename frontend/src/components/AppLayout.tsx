@@ -35,7 +35,7 @@ import {
 } from '@ant-design/icons'
 import { useRouter, usePathname } from 'next/navigation'
 import { clearAuth } from '@/lib/auth'
-import { SCORING_ENABLED, ATS_ENABLED } from '@/lib/feature-flags'
+import { SCORING_ENABLED, ATS_ENABLED, INTERVIEW_TRACKING_ENABLED } from '@/lib/feature-flags'
 import { useTheme } from '@/lib/theme'
 import { messages, search } from '@/lib/api'
 import { resolveMessageTarget } from '@/lib/message-nav'
@@ -113,6 +113,7 @@ const VISIBLE_NAV_GROUPS = NAV_GROUPS.map((group) => ({
   items: group.items.filter((it) => {
     if (it.key === 'scoring') return SCORING_ENABLED
     if (it.key === 'ats') return ATS_ENABLED
+    if (it.key === 'interviews') return INTERVIEW_TRACKING_ENABLED
     return true
   }),
 })).filter((group) => group.items.length > 0)

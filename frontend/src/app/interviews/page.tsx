@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import AppLayout from '@/components/AppLayout'
 import AuthGate from '@/components/AuthGate'
 import { getToken } from '@/lib/auth'
+import { INTERVIEW_TRACKING_ENABLED } from '@/lib/feature-flags'
 import type { Application } from '@/types'
 import ApplicationsTab from './components/ApplicationsTab'
 import InterviewProgressTab from './components/InterviewProgressTab'
@@ -29,6 +30,13 @@ export default function InterviewHub() {
     if (!t) { router.push('/login'); return }
     setToken(t)
   }, [router])
+
+  // 功能开关关闭时回到看板；必须放在所有 hooks 之后，避免 hooks 数量变化
+  useEffect(() => {
+    if (!INTERVIEW_TRACKING_ENABLED) router.replace('/dashboard')
+  }, [router])
+
+  if (!INTERVIEW_TRACKING_ENABLED) return null
 
   if (!token) return <AuthGate activeKey="interviews" />
 

@@ -6,10 +6,22 @@
 脚本会先清空该账号已有的面试记录，因此可重复运行（幂等）。
 """
 import json
+import re
 import sys
 import urllib.request
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+# 入口隐藏时整个页面会重定向，UI 回归不适用；开关恢复后本脚本自动生效。
+FLAGS = Path(__file__).resolve().parent.parent / "frontend/src/lib/feature-flags.ts"
+_flag = re.search(
+    r"export const INTERVIEW_TRACKING_ENABLED\s*=\s*(true|false)",
+    FLAGS.read_text(encoding="utf-8"),
+)
+if _flag and _flag.group(1) == "false":
+    print("面试追踪入口已隐藏（INTERVIEW_TRACKING_ENABLED=false），跳过 UI 回归。")
+    sys.exit(0)
 
 WEB = "http://localhost:3000"
 API = "http://localhost:8000"

@@ -25,7 +25,7 @@ AI 对话润色、AI 职业照、二维码工具、56 套简历模板与可视�
 | 简历评分 / 岗位趋势 | `api/scoring.py` | 已接入 |
 | 优化前后的规则聚合分析 | `api/analysis.py` | 已接入（纯规则，不消耗 AI 额度） |
 | 模拟押题（对话式问答 / 点评 / 复盘 / 收藏 / 笔记） | `api/interview.py` + `services/interview_chat.py` | 已接入（chat 走 SSE；旧快速押题兼容） |
-| 面试追踪（三 Tab 看板，独立于站内消息） | `api/interview_tracks.py` | 已接入 |
+| 面试追踪（三 Tab 看板，独立于站内消息） | `api/interview_tracks.py` | 接口已接入，前端入口已隐藏（`INTERVIEW_TRACKING_ENABLED=false`） |
 | 投递管理（邮件 / 表单 / 引导三通道） | `api/applications.py` + `services/delivery_email.py` `form_delivery.py` `guide_pack.py` | 已接入（email 通道 Redis 日额 20；**表单通道合规红线 = 无自动提交**） |
 | 站内通信 / 邮件模板 | `api/communications.py` `api/email_templates.py` + `services/email_service.py` `imap_poller.py` `email_suppression.py` | 已接入 |
 | 批量优化 | `api/batch.py` | 已接入 |

@@ -4,7 +4,7 @@
    - job(职位动态)     → /capability?record=<id>，自动打开该测评报告
    - optimize(简历优化) → /history?id=<id>，高亮定位优化记录
    - score(简历评分)    → 功能已隐藏（frontend/src/lib/feature-flags.ts），点击不跳转
-   - interview(面试追踪)→ /interviews
+   - interview(面试追踪)→ /interviews（功能已隐藏时点击不跳转）
    - warning(异常提醒)  → /resumes
    - vip(会员提醒)      → /profile
    - system/activity    → 不跳转，就地展开全文（不再弹出标记已读/删除操作按钮）
@@ -20,6 +20,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
@@ -33,6 +34,18 @@ os.makedirs(SHOT_DIR, exist_ok=True)
 
 errors = []
 checks = []
+FLAGS = Path(__file__).resolve().parent.parent / "frontend/src/lib/feature-flags.ts"
+
+
+def interview_tracking_enabled():
+    """从源码解析 INTERVIEW_TRACKING_ENABLED，避免脚本与前端开关脱节。"""
+    m = re.search(
+        r"export const INTERVIEW_TRACKING_ENABLED\s*=\s*(true|false)",
+        FLAGS.read_text(encoding="utf-8"),
+    )
+    if not m:
+        raise SystemExit(f"无法从 {FLAGS} 解析 INTERVIEW_TRACKING_ENABLED")
+    return m.group(1) == "true"
 
 
 def check(name, ok, extra=""):
@@ -72,6 +85,8 @@ def wait_path(page, path, timeout=30000):
 
 
 with sync_playwright() as p:
+    tracking_on = interview_tracking_enabled()
+    print(f"INTERVIEW_TRACKING_ENABLED = {tracking_on}")
     op = opener()
     token = api_login(op)
 
@@ -240,15 +255,19 @@ with sync_playwright() as p:
     else:
         print("  （无 score 消息，跳过）")
 
-    # ── 5. interview → /interviews ──
+    # ── 5. interview → /interviews（隐藏时退化为就地展开）──
     if by_type.get("interview"):
         goto_messages()
         open_tab("面试追踪")
         row = page.locator("div.stagger-list > div").first
         row.scroll_into_view_if_needed()
         row.click()
-        wait_path(page, "/interviews")
-        check("interview 消息点击后跳转 /interviews", True, page.url)
+        page.wait_for_timeout(1500)
+        if tracking_on:
+            wait_path(page, "/interviews")
+            check("interview 消息点击后跳转 /interviews", True, page.url)
+        else:
+            check("interview 消息点击后不再跳转 /interviews", "/interviews" not in page.url, page.url)
     else:
         print("  （无 interview 消息，跳过）")
 
@@ -328,13 +347,15 @@ with sync_playwright() as p:
     if latest:
         # score 已隐藏：点开后不跳转，None 表示「不应离开当前页」
         TYPE_PATH = {"job": "/capability", "optimize": "/history", "score": None,
-                     "interview": "/interviews", "warning": "/resumes", "vip": "/profile",
+                     "interview": ("/interviews" if tracking_on else None),
+                     "warning": "/resumes", "vip": "/profile",
                      "system": "/messages", "activity": "/messages"}
         expect = TYPE_PATH.get(latest["msg_type"], "/messages")
         page.locator(".ant-dropdown").get_by_text(latest["title"]).first.click()
         page.wait_for_timeout(1500)
         if expect is None:
-            check("铃铛点击评分消息不跳转（功能已隐藏）", "/scoring" not in page.url, f"url={page.url}")
+            check("铃铛点击已隐藏功能消息不跳转", "/scoring" not in page.url and "/interviews" not in page.url,
+                  f"type={latest['msg_type']} url={page.url}")
         else:
             check("铃铛点击消息跳转目标模块", expect in page.url, f"type={latest['msg_type']} url={page.url}")
 

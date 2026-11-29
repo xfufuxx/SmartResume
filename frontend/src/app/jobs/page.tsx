@@ -98,7 +98,7 @@ const DELIVERY_CHANNEL_META: Record<
   email: {
     label: '邮件直接投递',
     level: '自动完成',
-    desc: '系统自动把简历发送到 HR 邮箱，你无需额外操作，可在「面试追踪 → 投递记录」查看送达状态。',
+    desc: '系统自动把简历发送到 HR 邮箱，你无需额外操作。',
     icon: <SendOutlined />,
     tagColor: '#389e0d',
     tagBg: '#f6ffed',
@@ -833,13 +833,13 @@ export default function JobLibrary() {
       }
       await applications.create(payload)
       if (guide) {
-        message.success('已登记平台引导投递。请前往「面试追踪 → 投递记录」打开平台岗位页完成投递，回来标记结果', 6)
+        message.success('已登记平台引导投递，请前往目标招聘平台完成投递', 6)
       } else if (email) {
-        message.success('已提交投递，邮件正在发送，可在「面试追踪 → 投递记录」查看送达状态')
+        message.success('已提交投递，邮件正在发送')
       } else if (applyUrl) {
-        message.success('已创建官网表单投递，请在「面试追踪 → 投递记录」打开预填浏览器，核对后手动提交', 6)
+        message.success('已创建官网表单投递，请自行前往企业官网完成申请（系统不会自动提交）', 6)
       } else {
-        message.success('已登记投递记录，可在「面试追踪」查看进度')
+        message.success('已登记投递记录')
       }
       setApplyModalOpen(false)
       setApplyJob(null)
@@ -1883,7 +1883,7 @@ export default function JobLibrary() {
                   checked={confirmChecks.auth}
                   onChange={(e) => setConfirmChecks((p) => ({ ...p, auth: e.target.checked }))}
                 >
-                  <span style={{ fontSize: 13 }}>我授权本次对外投递，并了解可随时在「面试追踪」撤回</span>
+                  <span style={{ fontSize: 13 }}>我授权本次对外投递</span>
                 </Checkbox>
               </div>
             </div>
