@@ -67,7 +67,7 @@ def main() -> int:
             check("侧边栏有「简历评分」", "简历评分" in nav_text)
         else:
             check("侧边栏无「简历评分」", "简历评分" not in nav_text, nav_text[:120])
-        check("侧边栏其它工具仍在", "ATS 体检" in nav_text and "模拟面试" in nav_text)
+        check("侧边栏其它工具仍在", "证书推荐" in nav_text and "模拟面试" in nav_text)
 
         # 2. 首页快捷工具
         tools = page.locator("div.app-card", has_text="快捷工具").first

@@ -10,7 +10,7 @@ import {
   TrophyOutlined, RiseOutlined, FallOutlined, ArrowRightOutlined,
   RobotOutlined, CheckCircleOutlined, WarningOutlined,
   BellOutlined, HistoryOutlined, PlusOutlined, TeamOutlined,
-  AimOutlined, SafetyCertificateOutlined, SnippetsOutlined,
+  AimOutlined, SafetyCertificateOutlined, SnippetsOutlined, ReadOutlined,
 } from '@ant-design/icons'
 import dynamic from 'next/dynamic'
 import type { EChartsOption } from 'echarts'
@@ -30,7 +30,7 @@ const ReactECharts = dynamic(() => import('echarts-for-react/lib/core'), {
 import { useRouter } from 'next/navigation'
 import { insights, messages, scoring } from '@/lib/api'
 import { getToken } from '@/lib/auth'
-import { SCORING_ENABLED } from '@/lib/feature-flags'
+import { SCORING_ENABLED, ATS_ENABLED } from '@/lib/feature-flags'
 import type {
   TrendingJob, InsightOverview, InsightActionItem, MessageItem,
 } from '@/types'
@@ -544,7 +544,10 @@ export default function Dashboard() {
                     {[
                       { key: 'match', label: '岗位匹配罗盘', desc: 'AI 检索岗位并算适配度', icon: <AimOutlined />, path: '/match', color: 'var(--primary-500)' },
                       { key: 'interview', label: '模拟面试', desc: 'AI 面试官逐题发问 + 复盘', icon: <TeamOutlined />, path: '/interview', color: 'var(--success-500)' },
-                      { key: 'ats', label: 'ATS 体检', desc: '机器可读性检查', icon: <SafetyCertificateOutlined />, path: '/ats', color: 'var(--warning-500)' },
+                      // ATS 体检隐藏时用「学习路线」补位，保持 2×2 网格不留空
+                      ATS_ENABLED
+                        ? { key: 'ats', label: 'ATS 体检', desc: '机器可读性检查', icon: <SafetyCertificateOutlined />, path: '/ats', color: 'var(--warning-500)' }
+                        : { key: 'learning', label: '学习路线', desc: '按岗位补短板', icon: <ReadOutlined />, path: '/learning', color: 'var(--success-500)' },
                       // 简历评分隐藏时用「批量优化」补位，保持 2×2 网格不留空
                       SCORING_ENABLED
                         ? { key: 'scoring', label: '简历评分', desc: '四维量化打分', icon: <TrophyOutlined />, path: '/scoring', color: '#8b5cf6' }

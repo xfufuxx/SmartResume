@@ -22,10 +22,11 @@ BASE = "http://127.0.0.1:3000"
 EMAIL, PASSWORD = "demo@smart-resume.com", "Demo@123456"
 
 # 深链页面 → 期望高亮的菜单文案
-# 注：/scoring（简历评分）已在展示层隐藏（frontend/src/lib/feature-flags.ts），
-#     侧边栏无此项且直接访问会重定向，故不再作为用例。
+# 注：/scoring（简历评分）、/ats（ATS 体检）已在展示层隐藏
+#     （frontend/src/lib/feature-flags.ts），侧边栏无这两项且直接访问会重定向，
+#     故不再作为用例。
 CASES = [
-    ("/ats", "ATS 体检"),
+    ("/learning", "学习路线"),
     ("/capability", "岗位能力测评"),
     ("/batch", "批量优化"),
     ("/dashboard", "首页"),

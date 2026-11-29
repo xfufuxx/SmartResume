@@ -11,12 +11,12 @@ import {
   EyeOutlined, StarOutlined, StarFilled, MoreOutlined, AppstoreOutlined,
   BarsOutlined, ThunderboltOutlined, TrophyOutlined, FireOutlined,
   FileTextOutlined, BulbOutlined, ClockCircleOutlined, DownloadOutlined, RollbackOutlined,
-  ApartmentOutlined, SafetyCertificateOutlined,
+  ApartmentOutlined, SafetyCertificateOutlined, ReadOutlined,
 } from '@ant-design/icons'
 import { useRouter } from 'next/navigation'
 import { resumes, toBackendUrl, RESUMES_CHANGED_EVENT } from '@/lib/api'
 import { getToken } from '@/lib/auth'
-import { SCORING_ENABLED } from '@/lib/feature-flags'
+import { SCORING_ENABLED, ATS_ENABLED } from '@/lib/feature-flags'
 import { useTheme } from '@/lib/theme'
 import { formatDate } from '@/lib/utils'
 import { useResumeUpload } from '@/hooks/useResumeUpload'
@@ -1215,13 +1215,22 @@ export default function ResumeLibrary() {
                       <TrophyOutlined style={{ fontSize: 20, color: isDark ? '#34C759' : '#10B981' }} />
                       <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-primary)' }}>简历评分</div>
                     </div>
-                  ) : (
+                  ) : ATS_ENABLED ? (
                     <div
                       style={{ borderRadius: 12, padding: 16, background: isDark ? 'linear-gradient(135deg, rgba(255, 149, 0, 0.18), rgba(255, 149, 0, 0.08))' : 'linear-gradient(135deg, #FFF7ED, #FFEDD5)', cursor: 'pointer', textAlign: 'center' }}
                       onClick={() => router.push('/ats')}
                     >
                       <SafetyCertificateOutlined style={{ fontSize: 20, color: isDark ? '#FF9500' : '#F59E0B' }} />
                       <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-primary)' }}>ATS 体检</div>
+                    </div>
+                  ) : (
+                    // 评分与 ATS 都隐藏时用「学习路线」补位，避免 2×2 网格留空
+                    <div
+                      style={{ borderRadius: 12, padding: 16, background: isDark ? 'linear-gradient(135deg, rgba(48, 209, 88, 0.18), rgba(48, 209, 88, 0.08))' : 'linear-gradient(135deg, #F0FDF4, #DCFCE7)', cursor: 'pointer', textAlign: 'center' }}
+                      onClick={() => router.push('/learning')}
+                    >
+                      <ReadOutlined style={{ fontSize: 20, color: isDark ? '#34C759' : '#10B981' }} />
+                      <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-primary)' }}>学习路线</div>
                     </div>
                   )}
                 </Col>

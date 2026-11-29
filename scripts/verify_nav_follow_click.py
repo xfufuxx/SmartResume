@@ -90,10 +90,14 @@ def main() -> int:
         ])
 
         # ── A/B. 真实交互：首页快捷工具点击进入 ──
-        for tool, expect in (("ATS 体检", "ATS 体检"), ("岗位匹配罗盘", "岗位匹配罗盘")):
+        # 注：ATS 体检已在展示层隐藏（ATS_ENABLED=false），快捷工具补位「学习路线」。
+        for tool, expect in (("学习路线", "学习路线"), ("岗位匹配罗盘", "岗位匹配罗盘")):
             page.goto(f"{BASE}/dashboard", wait_until="domcontentloaded")
             page.wait_for_selector(".wb-navitem.active", timeout=15000)
-            card = page.locator("div", has_text=tool).locator(f"xpath=//div[contains(., '{tool}') and contains(@style, 'cursor: pointer')]").last
+            # 限定在「快捷工具」卡片内找可点块；用绝对 xpath 会命中页面上其它
+            # 含同样文案的 div（如推荐岗位区），点到不改路由的元素上
+            tools_card = page.locator("div.app-card").filter(has_text="快捷工具").first
+            card = tools_card.locator("div[style*='cursor: pointer']").filter(has_text=tool).last
             card.click()
             page.wait_for_timeout(1500)  # 等路由提交 + 双 rAF 滚动
             assert_active(page, f"点击快捷工具「{tool}」", expect)

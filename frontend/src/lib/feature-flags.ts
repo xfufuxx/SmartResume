@@ -13,3 +13,6 @@
 
 /** 简历评分（/scoring，四维量化打分）。后端 `/api/resume/{id}/score` 不受影响。 */
 export const SCORING_ENABLED = false
+
+/** ATS 简历体检（/ats，机器可读性规则检查）。后端 `/api/ats/check` 不受影响。 */
+export const ATS_ENABLED = false

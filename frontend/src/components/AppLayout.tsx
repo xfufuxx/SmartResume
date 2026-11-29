@@ -35,7 +35,7 @@ import {
 } from '@ant-design/icons'
 import { useRouter, usePathname } from 'next/navigation'
 import { clearAuth } from '@/lib/auth'
-import { SCORING_ENABLED } from '@/lib/feature-flags'
+import { SCORING_ENABLED, ATS_ENABLED } from '@/lib/feature-flags'
 import { useTheme } from '@/lib/theme'
 import { messages, search } from '@/lib/api'
 import { resolveMessageTarget } from '@/lib/message-nav'
@@ -110,7 +110,11 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 /** 按功能开关过滤后的导航：关闭的功能既不出现在侧边栏，也不参与路由预取 */
 const VISIBLE_NAV_GROUPS = NAV_GROUPS.map((group) => ({
   ...group,
-  items: group.items.filter((it) => it.key !== 'scoring' || SCORING_ENABLED),
+  items: group.items.filter((it) => {
+    if (it.key === 'scoring') return SCORING_ENABLED
+    if (it.key === 'ats') return ATS_ENABLED
+    return true
+  }),
 })).filter((group) => group.items.length > 0)
 
 /** 搜索结果分组配色与跳转路径 */

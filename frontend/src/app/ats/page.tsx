@@ -15,6 +15,7 @@ import AppLayout from '@/components/AppLayout'
 import AuthGate from '@/components/AuthGate'
 import { ats, resumes, jobs, optimize } from '@/lib/api'
 import { getToken } from '@/lib/auth'
+import { ATS_ENABLED } from '@/lib/feature-flags'
 import type { AtsCheckResult, ResumeRecord, OptimizeResult } from '@/types'
 
 interface JobOption {
@@ -123,6 +124,13 @@ export default function AtsPage() {
       info: issues.filter((i) => i.level === 'info'),
     }
   }, [result])
+
+  // 功能开关关闭时直接回到看板（放在所有 hooks 之后，避免 hooks 数量变化）
+  useEffect(() => {
+    if (!ATS_ENABLED) router.replace('/dashboard')
+  }, [router])
+
+  if (!ATS_ENABLED) return null
 
   if (!token) return <AuthGate activeKey="ats" />
 

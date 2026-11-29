@@ -21,7 +21,7 @@ AI 对话润色、AI 职业照、二维码工具、56 套简历模板与可视�
 | 简历智能优化 | `api/optimization.py` + `services/agent_optimizer.py` | 已接入 |
 | 岗位 JD 解析（截图 / 文本） | `services/job_parser.py` | 已接入 |
 | 人岗匹配度分析 / 匹配罗盘 | `api/matching.py` | 已接入（含未解析岗位具名提示 + 深链直达） |
-| ATS 兼容性检测 | `api/ats.py` | 已接入 |
+| ATS 兼容性检测 | `api/ats.py` | 接口已接入，前端入口已隐藏（`ATS_ENABLED=false`） |
 | 简历评分 / 岗位趋势 | `api/scoring.py` | 已接入 |
 | 优化前后的规则聚合分析 | `api/analysis.py` | 已接入（纯规则，不消耗 AI 额度） |
 | 模拟押题（对话式问答 / 点评 / 复盘 / 收藏 / 笔记） | `api/interview.py` + `services/interview_chat.py` | 已接入（chat 走 SSE；旧快速押题兼容） |
