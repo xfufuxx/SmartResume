@@ -18,6 +18,7 @@ import {
 import { useRouter } from 'next/navigation'
 import { optimize, resumes } from '@/lib/api'
 import { getToken } from '@/lib/auth'
+import { BATCH_ENABLED } from '@/lib/feature-flags'
 import AppLayout from '@/components/AppLayout'
 import AuthGate from '@/components/AuthGate'
 import type { ResumeRecord } from '@/types'
@@ -142,7 +143,7 @@ export default function VersionsPage() {
             <p>同一份简历按不同目标岗位生成的版本会各有侧重，对比后再决定投哪一版</p>
           </div>
           <Space>
-            <Button icon={<SwapOutlined />} onClick={goGenerate}>批量生成多版本</Button>
+            {BATCH_ENABLED && <Button icon={<SwapOutlined />} onClick={goGenerate}>批量生成多版本</Button>}
             <Button
               type="primary"
               icon={<CopyOutlined />}
@@ -170,10 +171,12 @@ export default function VersionsPage() {
               />
             </Col>
             <Col xs={24} md={14}>
-              <div className="versions-hint">
-                <ThunderboltOutlined /> 想让同一份简历多几个方向？点右上「批量生成多版本」，
-                选 1 份简历 + 多个岗位即可一次生成。
-              </div>
+              {BATCH_ENABLED && (
+                <div className="versions-hint">
+                  <ThunderboltOutlined /> 想让同一份简历多几个方向？点右上「批量生成多版本」，
+                  选 1 份简历 + 多个岗位即可一次生成。
+                </div>
+              )}
             </Col>
           </Row>
         </Card>

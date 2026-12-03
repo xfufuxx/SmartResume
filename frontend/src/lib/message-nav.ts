@@ -1,5 +1,5 @@
 import type { MessageItem } from '@/types'
-import { SCORING_ENABLED, INTERVIEW_TRACKING_ENABLED } from './feature-flags.ts'
+import { SCORING_ENABLED, INTERVIEWS_ENABLED } from './feature-flags.ts'
 
 export interface MessageTarget {
   /** 目标路由（可带 query 深链参数，用于定位到具体内容） */
@@ -34,7 +34,7 @@ const MSG_TYPE_TARGETS: Record<string, (msg: MessageItem) => MessageTarget | nul
     label: '优化历史',
   }),
   score: () => (SCORING_ENABLED ? { path: '/scoring', label: '简历评分' } : null),
-  interview: () => (INTERVIEW_TRACKING_ENABLED ? { path: '/interviews', label: '面试追踪' } : null),
+  interview: () => (INTERVIEWS_ENABLED ? { path: '/interviews', label: '面试追踪' } : null),
   warning: () => ({ path: '/resumes', label: '我的简历' }),
   vip: () => ({ path: '/profile', label: '个人中心' }),
   system: () => null,

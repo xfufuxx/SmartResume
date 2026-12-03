@@ -38,6 +38,27 @@ from app.services.optimized_record_cleanup import detach_optimized_record_refs
 from app.services.task_recovery import OPTIMIZE_STALE_SECONDS, is_stale
 from app.services.storage import storage
 from app.services.pdf_styler import _generate_styled_or_fallback, STRATEGY_TEMPLATES
+
+# ── 可视化思考过程：优化任务的阶段清单 ──────────────────────────────
+# 前端据此画一条「排队 → 匹配分析 → 内容改写 → 修改说明 → 生成 PDF → 完成」的流程轴，
+# 每个阶段带一句"AI 此刻在想什么"的说明，让等待过程可感知（而非只看一个转圈）。
+OPTIMIZE_STAGE_PENDING = "pending"
+OPTIMIZE_STEPS = [
+    {"key": "pending",  "title": "准备任务",   "think": "正在校验简历与岗位信息，准备送进分析流水线。"},
+    {"key": "match",    "title": "匹配分析",   "think": "逐条比对简历与岗位要求，定位能力缺口与可加分项。"},
+    {"key": "rewrite",  "title": "内容改写",   "think": "围绕缺口重写经历与技能描述，把关键词落进真实项目里。"},
+    {"key": "changes",  "title": "生成说明",   "think": "整理每一处改动的原因，生成可核对的修改清单。"},
+    {"key": "pdf",      "title": "生成 PDF",   "think": "套用所选版式排版，输出可投递的成品文件。"},
+    {"key": "done",     "title": "完成",       "think": "已归档，可查看前后对比并继续微调。"},
+]
+
+# 直接渲染（跳过 AI 优化）任务用的短流程
+OPTIMIZE_RENDER_STEPS = [
+    {"key": "pending", "title": "准备任务",  "think": "正在读取简历内容，准备排入渲染队列。"},
+    {"key": "pdf",     "title": "生成 PDF",  "think": "套用选定版式排版，输出可投递的成品文件。"},
+    {"key": "done",    "title": "完成",      "think": "文件已生成，可直接下载。"},
+]
+
 from app.services.template_meta import TEMPLATE_META, is_registered, resolve_template_id
 
 import redis.asyncio as aioredis
@@ -1136,6 +1157,9 @@ async def optimize_async(
     await redis.setex(task_key, _TASK_TTL, json.dumps({
         "status": "pending",
         "progress": "排队中...",
+        # 可视化思考过程：stage 为当前阶段 key，steps 为完整阶段清单（供前端画流程轴）
+        "stage": OPTIMIZE_STAGE_PENDING,
+        "steps": OPTIMIZE_STEPS,
         "user_id": user.id,
         "created_at": datetime.now(TZ_UTC8).isoformat(),
         "updated_at": datetime.now(TZ_UTC8).isoformat(),
@@ -1269,11 +1293,11 @@ async def _run_optimize_task(
         return
 
     try:
-        await _update_status_impl(redis, task_key, "processing", "正在分析匹配度...")
+        await _update_status_impl(redis, task_key, "processing", "正在分析匹配度...", stage="match")
 
         match_result = await analyze_match(resume.parsed_json, job.parsed_job_json)
 
-        await _update_status_impl(redis, task_key, "processing", "正在优化简历内容...")
+        await _update_status_impl(redis, task_key, "processing", "正在优化简历内容...", stage="rewrite")
 
         probe_context = None
         if probe_answers:
@@ -1288,11 +1312,11 @@ async def _run_optimize_task(
             probe_context,
         )
 
-        await _update_status_impl(redis, task_key, "processing", "正在生成修改说明...")
+        await _update_status_impl(redis, task_key, "processing", "正在生成修改说明...", stage="changes")
 
         changes = await generate_changes_description(resume.parsed_json, optimized)
 
-        await _update_status_impl(redis, task_key, "processing", "正在生成 PDF...")
+        await _update_status_impl(redis, task_key, "processing", "正在生成 PDF...", stage="pdf")
 
         # 用户显式选定模板才传（未选保持 None → 自动链：版式保留优先）
         resolved_template = (
@@ -1342,7 +1366,7 @@ async def _run_optimize_task(
                 rewrite_strategy=match_result.get("rewrite_strategy", {}),
             )
 
-        await _update_status_impl(redis, task_key, "completed", "优化完成", result=response.model_dump(mode="json"))
+        await _update_status_impl(redis, task_key, "completed", "优化完成", stage="done", result=response.model_dump(mode="json"))
 
     except _TaskCancelled:
         # 命中取消标记：用户在检查点之间点了停止
@@ -1461,7 +1485,7 @@ async def _run_optimize_task_from_text(
                 rewrite_strategy=match_result.get("rewrite_strategy", {}),
             )
 
-        await _update_status_impl(redis, task_key, "completed", "优化完成", result=response.model_dump(mode="json"))
+        await _update_status_impl(redis, task_key, "completed", "优化完成", stage="done", result=response.model_dump(mode="json"))
 
     except _TaskCancelled:
         # 命中取消标记：用户在检查点之间点了停止
@@ -1483,7 +1507,10 @@ async def _run_optimize_task_from_text(
                 pass
 
 
-async def _update_status_impl(redis: aioredis.Redis, task_key: str, status: str, progress: str, **extra):
+async def _update_status_impl(
+    redis: aioredis.Redis, task_key: str, status: str, progress: str,
+    stage: str | None = None, **extra,
+):
     # 取消护栏：任务被停止后，后续任何 "processing" 进度写入都转为中断信号，
     # 使后台任务在下一个检查点立刻退出，不再继续消耗 LLM 与写库
     if status == "processing" and await _is_cancelled(redis, task_key.split(":", 1)[-1]):
@@ -1497,6 +1524,10 @@ async def _update_status_impl(redis: aioredis.Redis, task_key: str, status: str,
     info["status"] = status
     info["progress"] = progress
     info["updated_at"] = datetime.now(TZ_UTC8).isoformat()  # 心跳：供轮询端点做超时兜底
+    if stage:
+        info["stage"] = stage
+    # 顺手补充阶段清单：老任务（上线前创建）没有该字段，轮询侧仍可正常工作
+    info.setdefault("steps", OPTIMIZE_STEPS)
     info.update(extra)
     await redis.setex(task_key, _TASK_TTL, json.dumps(info))
 
@@ -1545,6 +1576,8 @@ async def render_resume(
     await redis.setex(task_key, _TASK_TTL, json.dumps({
         "status": "pending",
         "progress": "正在准备渲染...",
+        "stage": OPTIMIZE_STAGE_PENDING,
+        "steps": OPTIMIZE_RENDER_STEPS,
         "user_id": user.id,
         "created_at": datetime.now(TZ_UTC8).isoformat(),
         "updated_at": datetime.now(TZ_UTC8).isoformat(),
@@ -1617,7 +1650,7 @@ async def _run_render_task(
 
         logger.info(f"[渲染任务] 开始渲染: template={template}, template_name={template}.html, name={name}")
 
-        await _update_status_impl(redis, task_key, "processing", "正在生成 PDF...")
+        await _update_status_impl(redis, task_key, "processing", "正在生成 PDF...", stage="pdf")
 
         template_name = f"{template}.html"
         logger.info(f"[渲染任务] 调用 generate_pdf: template_name={template_name}")
@@ -1647,7 +1680,7 @@ async def _run_render_task(
 
             response = _to_response(opt_record)
 
-        await _update_status_impl(redis, task_key, "completed", "渲染完成", result=response.model_dump(mode="json"))
+        await _update_status_impl(redis, task_key, "completed", "渲染完成", stage="done", result=response.model_dump(mode="json"))
 
     except _TaskCancelled:
         await _mark_task_cancelled(redis, task_key)
@@ -1695,7 +1728,7 @@ async def _run_render_text_task(
 
         name = (parsed.get("personal_info") or {}).get("name", "")
 
-        await _update_status_impl(redis, task_key, "processing", "正在生成 PDF...")
+        await _update_status_impl(redis, task_key, "processing", "正在生成 PDF...", stage="pdf")
 
         template_name = f"{template}.html"
         pdf_bytes = await generate_pdf(parsed, template_name)
@@ -1722,7 +1755,7 @@ async def _run_render_text_task(
 
             response = _to_response(opt_record)
 
-        await _update_status_impl(redis, task_key, "completed", "渲染完成", result=response.model_dump(mode="json"))
+        await _update_status_impl(redis, task_key, "completed", "渲染完成", stage="done", result=response.model_dump(mode="json"))
 
     except _TaskCancelled:
         await _mark_task_cancelled(redis, task_key)

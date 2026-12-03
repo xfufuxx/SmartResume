@@ -40,6 +40,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { useRouter } from 'next/navigation'
 import { batch, resumes, jobs } from '@/lib/api'
 import { getToken } from '@/lib/auth'
+import { BATCH_ENABLED } from '@/lib/feature-flags'
 import AppLayout from '@/components/AppLayout'
 import AuthGate from '@/components/AuthGate'
 import type { BatchStatus, ResumeRecord, JobRecord } from '@/types'
@@ -226,6 +227,12 @@ const initialTasks: BatchTask[] = [
 
 export default function BatchOptimizePage() {
   const router = useRouter()
+
+  // 批量优化已在展示层隐藏（见 lib/feature-flags）：直接访问 URL 时退回首页
+  useEffect(() => {
+    if (!BATCH_ENABLED) router.replace('/dashboard')
+  }, [router])
+
   const [token, setToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [tasks, setTasks] = useState<BatchTask[]>(initialTasks)
@@ -727,6 +734,7 @@ export default function BatchOptimizePage() {
     }
   }
 
+  if (!BATCH_ENABLED) return null
   if (!token) return <AuthGate activeKey="batch" />
 
   return (

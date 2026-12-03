@@ -33,6 +33,7 @@ import MetricStat from '@/components/optimize/MetricStat'
 import OptimizeDiffModal from '@/components/optimize/OptimizeDiffModal'
 import ChangeReviewModal from '@/components/optimize/ChangeReviewModal'
 import OptimizeProbe from '@/components/optimize/OptimizeProbe'
+import OptimizeTrace, { IDLE_TRACE, type TraceState, type TraceStep } from '@/components/optimize/OptimizeTrace'
 import { LayoutEditor } from '@/components/layout-editor'
 import { buildLayout, type ResumeLike } from '@/lib/layout/buildLayout'
 import { parseLayout } from '@/lib/layout/serialize'
@@ -42,6 +43,17 @@ import type {
 
 const POLL_INTERVAL = 2000
 const POLL_TIMEOUT = 5 * 60 * 1000
+
+/**
+ * 渲染（跳过 AI 优化）时的思考过程节点。
+ * 与后端 OPTIMIZE_RENDER_STEPS 保持一致；普通优化流程的节点由后端下发，
+ * 前端不内置一份，避免两边文案漂移。
+ */
+const RENDER_TRACE_STEPS: TraceStep[] = [
+  { key: 'pending', title: '准备任务', think: '正在读取简历内容，准备排入渲染队列。' },
+  { key: 'pdf', title: '生成 PDF', think: '套用选定版式排版，输出可投递的成品文件。' },
+  { key: 'done', title: '完成', think: '文件已生成，可直接下载。' },
+]
 /** 简历库单账号容量上限（与产品约定一致） */
 const RESUME_LIBRARY_CAP = 200
 /** 右侧面板最多展示的关键词芯片数量 */
@@ -127,6 +139,13 @@ export default function Home() {
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false)
   /** 本次运行已用时长（秒）：只反映「还在进行中」，不伪装成进度 */
   const [runningSeconds, setRunningSeconds] = useState(0)
+  /**
+   * 思考过程可视化：把后端轮询到的真实阶段展开成时间线。
+   * marks 记录每个阶段首次到达的时间戳，用于算单步耗时。
+   */
+  const [trace, setTrace] = useState<TraceState>(IDLE_TRACE)
+  /** marks 用 ref 维护：轮询回调里读取不被闭包捕获的旧值 */
+  const marksRef = useRef<Record<string, number>>({})
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** 秒级计时器：驱动「已用时」文案 */
@@ -359,12 +378,20 @@ export default function Home() {
     if (tickRef.current) { clearInterval(tickRef.current); tickRef.current = null }
   }, [clearPollTimers])
 
-  /** 运行开始：起秒表。只用于展示已用时，不再伪造进度条 */
+  /** 运行开始：起秒表 + 重置思考过程时间线。只用于展示已用时，不再伪造进度条 */
   const beginRun = useCallback(() => {
     cancelledRef.current = false
     runningRef.current = true
     startedAtRef.current = Date.now()
     setRunningSeconds(0)
+    // 时间线归零：阶段清单等首个轮询结果回填（后端为准），先占住 pending 节点
+    marksRef.current = { pending: Date.now() }
+    setTrace({
+      ...IDLE_TRACE,
+      marks: { ...marksRef.current },
+      status: 'pending',
+      stage: 'pending',
+    })
     if (tickRef.current) clearInterval(tickRef.current)
     tickRef.current = setInterval(() => {
       setRunningSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000))
@@ -381,6 +408,23 @@ export default function Home() {
     setExporting(false)
     setRunningSeconds(0)
   }, [clearTimers])
+
+  /** 取消/停止时的收尾：时间线停在中断的节点上，保留过程供用户回看 */
+  const markTraceStopped = useCallback(() => {
+    setTrace((prev) => ({ ...prev, status: 'cancelled', errorText: '已手动停止' }))
+  }, [])
+
+  /** 导出 PDF 时用：只跑渲染流程，时间线换成三段短流程（与后端 OPTIMIZE_RENDER_STEPS 对齐） */
+  const beginRenderRun = useCallback(() => {
+    beginRun()
+    marksRef.current = { pending: Date.now() }
+    setTrace((prev) => ({
+      ...prev,
+      steps: RENDER_TRACE_STEPS,
+      stage: 'pending',
+      status: 'pending',
+    }))
+  }, [beginRun])
 
   /** 并发闸门：已有任务在跑时不允许再发起（返回 true 表示已拦住） */
   const blockedByRunning = useCallback(() => {
@@ -399,6 +443,7 @@ export default function Home() {
       if (cancelledRef.current) return
       cancelledRef.current = true
       finishRun()
+      setTrace((prev) => ({ ...prev, status: 'failed', errorText: '优化超时（超过 5 分钟），已自动停止' }))
       optimize.cancelTask(taskId).catch(() => { /* 后端可能已自行结束，忽略 */ })
       message.error('优化超时（超过 5 分钟），已自动停止，请稍后重试')
     }, POLL_TIMEOUT)
@@ -409,7 +454,25 @@ export default function Home() {
         const statusRes = await optimize.getTaskStatus(taskId)
         if (cancelledRef.current) return
         // 注意：后端把阶段文案/失败原因都写在 progress 字段里（见 _update_status_impl）
-        const { status: taskStatus, result: taskResult, progress: taskNote } = statusRes.data
+        const {
+          status: taskStatus, result: taskResult, progress: taskNote,
+          stage: taskStage, steps: taskSteps,
+        } = statusRes.data as {
+          status: string; result?: OptimizeResult; progress?: string
+          stage?: string; steps?: TraceStep[]
+        }
+        // 后端每返回一个新的 stage 就打一次时间戳，供时间线算单步耗时
+        if (taskStage && marksRef.current[taskStage] == null) {
+          marksRef.current[taskStage] = Date.now()
+        }
+        setTrace((prev) => ({
+          ...prev,
+          steps: taskSteps?.length ? taskSteps : prev.steps,
+          stage: taskStage ?? prev.stage,
+          noteText: taskNote ?? null,
+          status: (taskStatus as TraceState['status']) || prev.status,
+          marks: { ...marksRef.current },
+        }))
         if (taskStatus === 'completed' && taskResult) {
           cancelledRef.current = true      // 置位后再收尾，防止同一 tick 内重复回调
           finishRun()
@@ -421,6 +484,7 @@ export default function Home() {
         } else if (taskStatus === 'failed') {
           cancelledRef.current = true
           finishRun()
+          setTrace((prev) => ({ ...prev, status: 'failed', errorText: taskNote || '未知错误' }))
           message.error(`优化失败: ${taskNote || '未知错误'}`)
         }
       } catch (err: unknown) {
@@ -429,6 +493,7 @@ export default function Home() {
         if (status === 404) {
           cancelledRef.current = true
           finishRun()
+          setTrace((prev) => ({ ...prev, status: 'failed', errorText: '任务已失效' }))
           message.error('任务已失效，请重新发起优化')
         }
         // 其余为单次网络抖动：忽略，等下一次轮询
@@ -508,7 +573,7 @@ export default function Home() {
       // 换了导出模板：重新渲染优化后内容，而不是打开旧 PDF（2026-10-29 用户反馈：改格式无效）
       if (blockedByRunning()) return
       setExporting(true)
-      beginRun()
+      beginRenderRun()
       try {
         const res = await editor.reexport(result.id, selectedTemplate)
         if (cancelledRef.current) return
@@ -531,7 +596,7 @@ export default function Home() {
     const controller = new AbortController()
     abortRef.current = controller
     setExporting(true)
-    beginRun()
+    beginRenderRun()
     try {
       const res = await renderApi.render(resumeId, selectedTemplate, controller.signal)
       if (cancelledRef.current) return
@@ -550,7 +615,7 @@ export default function Home() {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || '导出失败'
       message.error(msg)
     }
-  }, [result, resumeId, selectedTemplate, blockedByRunning, beginRun, finishRun, startTaskPolling])
+  }, [result, resumeId, selectedTemplate, blockedByRunning, beginRenderRun, finishRun, startTaskPolling])
 
   /** 可视化排版编辑器的初始布局：已保存过排版 → 读档；否则按当前优化结果生成默认布局 */
   const layoutInitialDoc = useMemo(() => {
@@ -567,6 +632,7 @@ export default function Home() {
     const taskId = taskIdRef.current
     cancelledRef.current = true   // 先置位：此后所有迟到响应 / 轮询结果一律丢弃
     abortRef.current?.abort()     // 中断「提交请求尚未返回」的在途 HTTP
+    markTraceStopped()
     finishRun()
     setResult(prevResultRef.current)   // 恢复中断前的展示，不丢上一次结果
     if (taskId) {
@@ -642,143 +708,6 @@ export default function Home() {
                 )
               })}
             </div>
-
-            {/* 原始 vs 优化后 */}
-            <div className="opt-compare">
-              <Card
-                className="opt-compare-card"
-                title={<span className="opt-card-title"><FileTextOutlined /> 原始简历</span>}
-                extra={<Tag className="opt-soft-tag">修改前</Tag>}
-                onPaste={(e) => handlePaste(e, 'resume')}
-              >
-                <Spin spinning={resumeLoading} tip={resumeSelecting ? '正在加载简历…' : uploadPhaseText(resumePhase, resumePercent, resumeFileName, resumeElapsed)}>
-                  <ResumePreview
-                    data={resumeData}
-                    variant="original"
-                    emptyText={<span>上传或从简历库选择一份简历</span>}
-                  />
-                </Spin>
-              </Card>
-
-              <button
-                className="opt-swap-btn"
-                disabled={!result}
-                title={result ? '查看逐条优化对比' : '优化完成后可查看逐条对比'}
-                onClick={() => result && router.push(`/history/${result.id}`)}
-              >
-                <SwapOutlined />
-              </button>
-
-              <Card
-                className="opt-compare-card is-optimized"
-                title={<span className="opt-card-title"><ThunderboltOutlined /> AI 优化后简历</span>}
-                extra={result ? <Tag color="green" icon={<CheckCircleFilled />}>已优化</Tag> : <Tag className="opt-soft-tag">待优化</Tag>}
-              >
-                <ResumePreview
-                  data={(result?.optimized_json as ResumeParseResult) || null}
-                  variant="optimized"
-                  baselineSkills={resumeData?.skills}
-                  emptyText={<span>点击下方「立即优化」生成新版简历</span>}
-                />
-              </Card>
-            </div>
-
-            {/* 优化前针对性提问：按岗位类型动态出题，答案随优化一起提交 */}
-            {jobData && jobId && (
-              <OptimizeProbe jobId={jobId} onChange={handleProbeChange} />
-            )}
-
-            {/* 立即优化 */}
-            <div className="opt-runbar">
-              <Button
-                size="large"
-                style={{ whiteSpace: 'nowrap' }}
-                icon={TEMPLATE_OPTIONS.find((o) => o.key === selectedTemplate)?.icon || <FileTextOutlined />}
-                onClick={() => setShowTemplateModal(true)}
-              >
-                {TEMPLATE_OPTIONS.find((o) => o.key === selectedTemplate)?.label || '选择模板'}
-              </Button>
-              <Button
-                type="primary"
-                size="large"
-                className="opt-run-btn"
-                icon={<ThunderboltOutlined />}
-                loading={optimizing}
-                disabled={!resumeId || !jobId || exporting}
-                onClick={() => runOptimize()}
-              >
-                立即优化
-              </Button>
-            </div>
-            {(!resumeId || !jobId) && (
-              <div className="opt-run-hint">
-                {!resumeId && '请先在下方「上传简历文件」中上传简历；'}
-                {!jobId && '并在「目标职位」中选择或上传岗位需求。'}
-              </div>
-            )}
-
-            {/* 运行中：只给「在做什么 + 等了多久 + 停止」，不展示无法反映真实进度的百分比 */}
-            {(optimizing || exporting) && (
-              <div className="opt-running" role="status" aria-live="polite">
-                <span className="opt-running-dot" />
-                <span className="opt-running-text">
-                  {optimizing ? '正在优化简历…' : '正在渲染 PDF…'}
-                  <span className="opt-running-time">已用时 {formatDuration(runningSeconds)}</span>
-                </span>
-                <span className="opt-running-tip">完成后将自动弹出前后对比</span>
-                <Button
-                  danger
-                  size="small"
-                  icon={<StopOutlined />}
-                  onClick={handleStopOptimize}
-                >
-                  停止优化
-                </Button>
-              </div>
-            )}
-
-            {/* 优化说明 */}
-            {result && !optimizing && (
-              <Card
-                className="opt-result-card"
-                title={<span className="opt-card-title">优化说明</span>}
-                extra={<Button type="link" onClick={() => router.push(`/history/${result.id}`)}>查看详情</Button>}
-              >
-                {!!result.highlights?.length && (
-                  <div data-testid="opt-feedback" style={{ marginBottom: 12 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
-                      <CheckCircleFilled style={{ color: 'var(--success-500)', marginRight: 6 }} />
-                      这次改写带来了什么
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {result.highlights.map((h) => (
-                        <div key={h} style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.7 }}>· {h}</div>
-                      ))}
-                    </div>
-                    {result.encouragement && (
-                      <div style={{
-                        marginTop: 8, fontSize: 12, color: 'var(--primary-600)',
-                        background: 'var(--primary-50, rgba(37, 99, 235, 0.08))',
-                        borderRadius: 8, padding: '8px 10px', lineHeight: 1.7,
-                      }}>
-                        {result.encouragement}
-                      </div>
-                    )}
-                    {result.next_step && (
-                      <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text-tertiary)' }}>{result.next_step}</div>
-                    )}
-                  </div>
-                )}
-                <pre className="opt-result-text">
-                  {result.changes_description || '简历 PDF 已生成，可点击「导出 PDF」下载。'}
-                </pre>
-                <Space wrap>
-                  <Button type="primary" icon={<DownloadOutlined />} onClick={handleExportPdf}>下载简历 PDF</Button>
-                  <Button onClick={() => router.push(`/history/${result.id}`)}>查看逐条对比</Button>
-                  <Button onClick={() => router.push('/versions')}>对比其他岗位版本</Button>
-                </Space>
-              </Card>
-            )}
 
             {/* 底部三卡 */}
             <div className="opt-bottom">
@@ -977,6 +906,140 @@ export default function Home() {
                 )}
               </Card>
             </div>
+
+            {/* 优化前针对性提问：按岗位类型动态出题，答案随优化一起提交 */}
+            {jobData && jobId && (
+              <OptimizeProbe jobId={jobId} onChange={handleProbeChange} />
+            )}
+
+            {/* 立即优化 */}
+            <div className="opt-runbar">
+              <Button
+                size="large"
+                style={{ whiteSpace: 'nowrap' }}
+                icon={TEMPLATE_OPTIONS.find((o) => o.key === selectedTemplate)?.icon || <FileTextOutlined />}
+                onClick={() => setShowTemplateModal(true)}
+              >
+                {TEMPLATE_OPTIONS.find((o) => o.key === selectedTemplate)?.label || '选择模板'}
+              </Button>
+              <Button
+                type="primary"
+                size="large"
+                className="opt-run-btn"
+                icon={<ThunderboltOutlined />}
+                loading={optimizing}
+                disabled={!resumeId || !jobId || exporting}
+                onClick={() => runOptimize()}
+              >
+                立即优化
+              </Button>
+            </div>
+            {(!resumeId || !jobId) && (
+              <div className="opt-run-hint">
+                {!resumeId && '请先在上方「上传简历文件」中上传简历；'}
+                {!jobId && '并在上方「目标职位」中选择或上传岗位需求。'}
+              </div>
+            )}
+
+            {/* 思考过程可视化：运行中实时推进；结束后保留（已完成/中断），下一次发起时重置 */}
+            {(optimizing || exporting || trace.status === 'completed' || trace.status === 'failed' || trace.status === 'cancelled') && (
+              <OptimizeTrace
+                state={{ ...trace, elapsed: runningSeconds }}
+                running={optimizing || exporting}
+                onStop={handleStopOptimize}
+              />
+            )}
+
+            {/* 原始 vs 优化后：无简历时整块不显示；原始简历上传/选择后显示，AI 优化后简历优化完成后显示 */}
+            {(resumeData || result) && (
+              <div className={`opt-compare${resumeData && result ? '' : ' is-single'}`}>
+                {resumeData && (
+                  <Card
+                    className="opt-compare-card"
+                    title={<span className="opt-card-title"><FileTextOutlined /> 原始简历</span>}
+                    extra={<Tag className="opt-soft-tag">修改前</Tag>}
+                    onPaste={(e) => handlePaste(e, 'resume')}
+                  >
+                    <Spin spinning={resumeLoading} tip={resumeSelecting ? '正在加载简历…' : uploadPhaseText(resumePhase, resumePercent, resumeFileName, resumeElapsed)}>
+                      <ResumePreview
+                        data={resumeData}
+                        variant="original"
+                        emptyText={<span>上传或从简历库选择一份简历</span>}
+                      />
+                    </Spin>
+                  </Card>
+                )}
+
+                {resumeData && result && (
+                  <button
+                    className="opt-swap-btn"
+                    title="查看逐条优化对比"
+                    onClick={() => result && router.push(`/history/${result.id}`)}
+                  >
+                    <SwapOutlined />
+                  </button>
+                )}
+
+                {result && (
+                  <Card
+                    className="opt-compare-card is-optimized"
+                    title={<span className="opt-card-title"><ThunderboltOutlined /> AI 优化后简历</span>}
+                    extra={<Tag color="green" icon={<CheckCircleFilled />}>已优化</Tag>}
+                  >
+                    <ResumePreview
+                      data={(result?.optimized_json as ResumeParseResult) || null}
+                      variant="optimized"
+                      baselineSkills={resumeData?.skills}
+                      emptyText={<span>点击下方「立即优化」生成新版简历</span>}
+                    />
+                  </Card>
+                )}
+              </div>
+            )}
+
+            {/* 优化说明 */}
+            {result && !optimizing && (
+              <Card
+                className="opt-result-card"
+                title={<span className="opt-card-title">优化说明</span>}
+                extra={<Button type="link" onClick={() => router.push(`/history/${result.id}`)}>查看详情</Button>}
+              >
+                {!!result.highlights?.length && (
+                  <div data-testid="opt-feedback" style={{ marginBottom: 12 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
+                      <CheckCircleFilled style={{ color: 'var(--success-500)', marginRight: 6 }} />
+                      这次改写带来了什么
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {result.highlights.map((h) => (
+                        <div key={h} style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.7 }}>· {h}</div>
+                      ))}
+                    </div>
+                    {result.encouragement && (
+                      <div style={{
+                        marginTop: 8, fontSize: 12, color: 'var(--primary-600)',
+                        background: 'var(--primary-50, rgba(37, 99, 235, 0.08))',
+                        borderRadius: 8, padding: '8px 10px', lineHeight: 1.7,
+                      }}>
+                        {result.encouragement}
+                      </div>
+                    )}
+                    {result.next_step && (
+                      <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text-tertiary)' }}>{result.next_step}</div>
+                    )}
+                  </div>
+                )}
+                <pre className="opt-result-text">
+                  {result.changes_description || '简历 PDF 已生成，可点击「导出 PDF」下载。'}
+                </pre>
+                <Space wrap>
+                  <Button type="primary" icon={<DownloadOutlined />} onClick={handleExportPdf}>下载简历 PDF</Button>
+                  <Button onClick={() => router.push(`/history/${result.id}`)}>查看逐条对比</Button>
+                  <Button onClick={() => router.push('/versions')}>对比其他岗位版本</Button>
+                </Space>
+              </Card>
+            )}
+
           </div>
 
           {/* ══════════ 右侧面板 ══════════ */}

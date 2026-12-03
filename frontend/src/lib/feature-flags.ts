@@ -17,9 +17,8 @@ export const SCORING_ENABLED = false
 /** ATS 简历体检（/ats，机器可读性规则检查）。后端 `/api/ats/check` 不受影响。 */
 export const ATS_ENABLED = false
 
-/**
- * 面试追踪（/interviews，投递记录 / 面试进度 / 沟通消息三 Tab）。
- * 与「模拟面试」（/interview，AI 面试官对话）是两个独立功能，本开关不影响后者。
- * 后端 `/api/applications` 等接口与数据保持完整。
- */
-export const INTERVIEW_TRACKING_ENABLED = false
+/** 面试追踪（/interviews，投递记录 · 面试进度 · 沟通消息）。后端接口与数据不受影响。 */
+export const INTERVIEWS_ENABLED = false
+
+/** 批量优化（/batch，多份简历批量改写）。后端接口与数据不受影响。 */
+export const BATCH_ENABLED = false

@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import AppLayout from '@/components/AppLayout'
 import AuthGate from '@/components/AuthGate'
 import { getToken } from '@/lib/auth'
-import { INTERVIEW_TRACKING_ENABLED } from '@/lib/feature-flags'
+import { INTERVIEWS_ENABLED } from '@/lib/feature-flags'
 import type { Application } from '@/types'
 import ApplicationsTab from './components/ApplicationsTab'
 import InterviewProgressTab from './components/InterviewProgressTab'
@@ -17,6 +17,11 @@ export default function InterviewHub() {
   const router = useRouter()
   const [token, setToken] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<string>('applications')
+  // 面试追踪已在展示层隐藏（见 lib/feature-flags）：直接访问 URL 时退回首页
+  useEffect(() => {
+    if (!INTERVIEWS_ENABLED) router.replace('/dashboard')
+  }, [router])
+
   // 从「投递记录」联动到「沟通消息」时预选的投递（消费后置空，避免重复弹窗）
   const [presetApplicationId, setPresetApplicationId] = useState<string | null>(null)
 
@@ -31,13 +36,7 @@ export default function InterviewHub() {
     setToken(t)
   }, [router])
 
-  // 功能开关关闭时回到看板；必须放在所有 hooks 之后，避免 hooks 数量变化
-  useEffect(() => {
-    if (!INTERVIEW_TRACKING_ENABLED) router.replace('/dashboard')
-  }, [router])
-
-  if (!INTERVIEW_TRACKING_ENABLED) return null
-
+  if (!INTERVIEWS_ENABLED) return null
   if (!token) return <AuthGate activeKey="interviews" />
 
   return (

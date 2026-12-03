@@ -10,7 +10,7 @@ import {
   TrophyOutlined, RiseOutlined, FallOutlined, ArrowRightOutlined,
   RobotOutlined, CheckCircleOutlined, WarningOutlined,
   BellOutlined, HistoryOutlined, PlusOutlined, TeamOutlined,
-  AimOutlined, SafetyCertificateOutlined, SnippetsOutlined, ReadOutlined,
+  AimOutlined, SafetyCertificateOutlined, ExperimentOutlined, ReadOutlined,
 } from '@ant-design/icons'
 import dynamic from 'next/dynamic'
 import type { EChartsOption } from 'echarts'
@@ -548,10 +548,10 @@ export default function Dashboard() {
                       ATS_ENABLED
                         ? { key: 'ats', label: 'ATS 体检', desc: '机器可读性检查', icon: <SafetyCertificateOutlined />, path: '/ats', color: 'var(--warning-500)' }
                         : { key: 'learning', label: '学习路线', desc: '按岗位补短板', icon: <ReadOutlined />, path: '/learning', color: 'var(--success-500)' },
-                      // 简历评分隐藏时用「批量优化」补位，保持 2×2 网格不留空
+                      // 简历评分隐藏时用「岗位能力测评」补位，保持 2×2 网格不留空（批量优化同样已隐藏）
                       SCORING_ENABLED
                         ? { key: 'scoring', label: '简历评分', desc: '四维量化打分', icon: <TrophyOutlined />, path: '/scoring', color: '#8b5cf6' }
-                        : { key: 'batch', label: '批量优化', desc: '多份简历批量改写', icon: <SnippetsOutlined />, path: '/batch', color: 'var(--primary-500)' },
+                        : { key: 'capability', label: '岗位能力测评', desc: '对照岗位补齐技能', icon: <ExperimentOutlined />, path: '/capability', color: '#8b5cf6' },
                     ].map((t) => (
                       <Col span={12} key={t.key}>
                         <div

@@ -1571,6 +1571,11 @@ body {
   align-items: stretch;
 }
 
+/* 仅原始简历（尚未优化、无优化后卡）时单列铺满，避免右侧留下空白 */
+.opt-compare.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .opt-compare-card .ant-card-head {
   min-height: 44px;
 }
@@ -1894,6 +1899,171 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .opt-running-dot { animation: none; }
+}
+
+/* ── 思考过程时间线（OptimizeTrace）：把等待展开成可读的步骤流 ── */
+.opt-trace {
+  border: 1px solid var(--primary-100);
+  border-radius: var(--radius-md);
+  background: var(--primary-50);
+  padding: 10px 14px 12px;
+}
+
+.opt-trace-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.opt-trace-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success-500, #22c55e);
+}
+
+.opt-trace-dot.is-live {
+  background: var(--primary-500);
+  animation: opt-running-pulse 1.2s ease-in-out infinite;
+}
+
+.opt-trace-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.opt-trace-time {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.opt-trace-progress {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.opt-trace-toggle,
+.opt-trace-stop {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.12));
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.opt-trace-toggle:hover { color: var(--primary-600); border-color: var(--primary-300); }
+
+.opt-trace-stop {
+  margin-left: 0;
+  color: var(--error-500, #ef4444);
+  border-color: color-mix(in srgb, var(--error-500, #ef4444) 35%, transparent);
+}
+
+.opt-trace-stop:hover { background: color-mix(in srgb, var(--error-500, #ef4444) 8%, transparent); }
+
+/* 节点列表：左侧一条竖线 + 节点圆点，模拟执行轨迹 */
+.opt-trace-list {
+  margin-top: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-left: 2px;
+}
+
+.opt-trace-item {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 6px 0 6px 2px;
+  animation: opt-trace-in 0.22s ease-out;
+}
+
+@keyframes opt-trace-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 竖线：除最后一个节点外画到底 */
+.opt-trace-item::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 22px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-color, rgba(0, 0, 0, 0.1));
+}
+
+.opt-trace-item:last-child::before { display: none; }
+
+.opt-trace-icon {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-quaternary, rgba(0, 0, 0, 0.25));
+  background: var(--primary-50);
+}
+
+.opt-trace-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.opt-trace-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.opt-trace-secs {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-quaternary, rgba(0, 0, 0, 0.25));
+  font-variant-numeric: tabular-nums;
+}
+
+.opt-trace-think {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-tertiary);
+}
+
+.opt-trace-item.is-active .opt-trace-icon { color: var(--primary-500); }
+.opt-trace-item.is-active .opt-trace-name { color: var(--text-primary); font-weight: 600; }
+.opt-trace-item.is-active .opt-trace-think { color: var(--text-secondary); }
+
+.opt-trace-item.is-done .opt-trace-icon { color: var(--success-500, #22c55e); }
+.opt-trace-item.is-done .opt-trace-name { color: var(--text-primary); }
+
+.opt-trace-item.is-todo { opacity: 0.55; }
+
+.opt-trace-item.is-error .opt-trace-icon,
+.opt-trace-item.is-error .opt-trace-name { color: var(--error-500, #ef4444); }
+.opt-trace-item.is-error .opt-trace-think { color: var(--error-500, #ef4444); }
+
+@media (prefers-reduced-motion: reduce) {
+  .opt-trace-dot.is-live { animation: none; }
+  .opt-trace-item { animation: none; }
 }
 
 /* ── 优化前后对比弹窗 ── */
