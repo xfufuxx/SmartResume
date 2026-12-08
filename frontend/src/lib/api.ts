@@ -883,6 +883,25 @@ export const polish = {
     ),
 }
 
+export const resumeImport = {
+  /**
+   * 解析上传的简历，返回结构化预览（不落库）。
+   * 后端要跑 OCR + LLM 结构化，扫描件可能 1 分钟以上，故单独放宽超时。
+   */
+  parse: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post('/api/resume-import/parse', form, { timeout: 180000 })
+  },
+  /** 确认导入：落成简历档案，并写入一键优化可用的简历文本 */
+  apply: (body: {
+    title?: string
+    file_type: string
+    parsed_json: Record<string, unknown>
+    raw_text: string
+  }) => api.post('/api/resume-import/apply', body),
+}
+
 export interface PolishSuggestion {
   id: string
   target: string

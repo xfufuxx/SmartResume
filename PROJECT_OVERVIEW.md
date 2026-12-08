@@ -3,13 +3,14 @@
 > 上传简历 + 岗位需求 → AI 解析、匹配分析、逐段优化 → 渲染为专业排版的 PDF / Word。
 
 面向求职者的 **SaaS 化简历优化平台**：除核心的「解析 → 优化 → 导出」链路外，还包含人岗匹配度评分
-（匹配罗盘）、ATS 兼容性检测、岗位能力测评、模拟押题（对话式）与面试追踪、投递管理（邮件/表单/引导三通道）、
-AI 对话润色、AI 职业照、二维码工具、56 套简历模板与可视化排版、批量优化、feedback 闭环，
-以及配套的管理员后台、配额套餐与工单支持。
+（匹配罗盘，含岗位发现/画像）、ATS 兼容性检测、岗位能力测评、模拟押题（对话式）与面试追踪、投递管理（邮件/表单/引导三通道）、
+AI 对话润色、AI 职业照、**行业证书推荐**、二维码工具、56 套简历模板与可视化排版、批量优化、feedback 闭环，
+以及配套的管理员后台、配额套餐与工单支持。优化等待过程已改造为**可视化思考过程时间线**（实时展示 AI 的每一步推理）。
 
 前后端分离，后端 FastAPI（Python 3.12），前端 Next.js 14（App Router + React 18 + Ant Design 5）。
 
 > 想直接跑起来看效果？请阅读同目录的 **`README.md`（项目使用方法）**，本文只讲「系统是什么」。
+> 想搞懂「一条业务怎么走通」（时序、状态机、异常分支）？读 `docs/智能简历-业务流程文档.md`。
 
 ---
 
@@ -18,19 +19,20 @@ AI 对话润色、AI 职业照、二维码工具、56 套简历模板与可视�
 | 能力 | 入口模块 | 状态 |
 | --- | --- | --- |
 | 简历解析（PDF / 图片 / 文档 → 结构化文本） | `services/resume_parser.py` | 已接入（视觉模型 + PaddleOCR 兜底） |
-| 简历智能优化 | `api/optimization.py` + `services/agent_optimizer.py` | 已接入 |
+| 简历智能优化 | `api/optimization.py` + `services/agent_optimizer.py` | 已接入（含**可视化思考过程**：后端下发 `stage`/`steps`，前端 `OptimizeTrace.tsx` 渲染阶段时间线） |
 | 岗位 JD 解析（截图 / 文本） | `services/job_parser.py` | 已接入 |
-| 人岗匹配度分析 / 匹配罗盘 | `api/matching.py` | 已接入（含未解析岗位具名提示 + 深链直达） |
+| 人岗匹配度分析 / 匹配罗盘 | `api/matching.py` + `services/job_discovery.py` | 已接入（含未解析岗位具名提示 + 深链直达；岗位发现画像） |
 | ATS 兼容性检测 | `api/ats.py` | 接口已接入，前端入口已隐藏（`ATS_ENABLED=false`） |
-| 简历评分 / 岗位趋势 | `api/scoring.py` | 已接入 |
+| 简历评分 / 岗位趋势 | `api/scoring.py` | 接口已接入，前端评分入口已隐藏（`SCORING_ENABLED=false`） |
 | 优化前后的规则聚合分析 | `api/analysis.py` | 已接入（纯规则，不消耗 AI 额度） |
-| 模拟押题（对话式问答 / 点评 / 复盘 / 收藏 / 笔记） | `api/interview.py` + `services/interview_chat.py` | 已接入（chat 走 SSE；旧快速押题兼容） |
-| 面试追踪（三 Tab 看板，独立于站内消息） | `api/interview_tracks.py` | 接口已接入，前端入口已隐藏（`INTERVIEW_TRACKING_ENABLED=false`） |
+| 模拟押题（对话式问答 / 点评 / 复盘 / 收藏 / 笔记） | `api/interview.py` + `services/interview_chat.py` `interview_flow.py` | 已接入（chat 走 SSE；旧快速押题兼容） |
+| 面试追踪（三 Tab 看板，独立于站内消息） | `api/interview_tracks.py` | 接口已接入，前端入口已隐藏（`INTERVIEWS_ENABLED=false`） |
 | 投递管理（邮件 / 表单 / 引导三通道） | `api/applications.py` + `services/delivery_email.py` `form_delivery.py` `guide_pack.py` | 已接入（email 通道 Redis 日额 20；**表单通道合规红线 = 无自动提交**） |
 | 站内通信 / 邮件模板 | `api/communications.py` `api/email_templates.py` + `services/email_service.py` `imap_poller.py` `email_suppression.py` | 已接入 |
-| 批量优化 | `api/batch.py` | 已接入 |
+| 批量优化 | `api/batch.py` | 接口已接入，前端入口已隐藏（`BATCH_ENABLED=false`） |
 | 优化前针对性提问（按岗位类型出题，答案注入优化） | `api/optimization.py` + `services/job_probe_rules.py` | 已接入（规则驱动，9 类岗位 + 通用题；`GET /api/optimize/probe`） |
 | 学习推荐路线（阶段化学习路径 + 视频/文章/课程资源） | `api/learning.py` + `services/learning_path.py` `prompts/learning_path.py` | 已接入（LLM 生成 + 规则降级；资源链接走资源库/白名单校验，证书联动 `/certs`） |
+| 行业证书推荐（简历 × JD → 证书 / 学习方向） | `api/cert_recommend.py` + `services/cert_recommend.py` `cert_catalog.py` + 前端 `/certs` | 已接入（内置证书资源库可浏览；AI 推荐链接走 29 域白名单；后端 2×300s / 前端 axios 630s 超时对齐） |
 | 多岗位版本对比 | `GET /api/optimize/versions` + 前端 `/versions` | 已接入（客观指标 + 亮点 + 推荐版本 + 两版并排对比） |
 | 结果情绪价值（亮点 / 鼓励 / 下一步） | `services/encouragement.py` | 已接入（确定性文案，基于真实差异，不虚构成果） |
 | AI 对话润色（编辑器内悬浮窗 PolishDock） | `api/polish.py` + `services/polish_chat.py` + `components/polish/PolishDock.tsx` | 已接入（SSE 流式、建议一键应用、**智能感知编辑器当前草稿**；独立 /polish 页已移除） |
@@ -42,6 +44,7 @@ AI 对话润色、AI 职业照、二维码工具、56 套简历模板与可视�
 | 岗位能力测评（1~5 星自评 → 匹配度报告 + 补步建议 + 岗位排行） | `api/capability.py` + `services/capability_assessment.py` `capability_seed.py` | 已接入（20 个内置岗位画像） |
 | 管理员后台（提示词 / 模型路由 / 关键词 / ATS 规则 / 工单 / 订单 / 配额） | `api/admin.py` | 已接入 |
 | 模型路由与额度策略 | `services/model_resolver.py` + `core/llm_policy.py` | 已接入（优先 `model_routing` 表动态路由；`resolve_model` 按档位/到期自动降级，`check_before_call` 预检，403/401/400 不重试，`llm_errors` 中文报错） |
+| 前端功能开关（展示层） | `frontend/src/lib/feature-flags.ts` | 已接入（`SCORING_ENABLED` / `ATS_ENABLED` / `INTERVIEWS_ENABLED` / `BATCH_ENABLED` 均 `false`；只隐藏入口，后端接口与数据完整保留，改回 `true` 即恢复） |
 | CI | `.github/workflows/ci.yml` | 已接入（自包含 pytest） |
 
 ---
@@ -74,7 +77,8 @@ AI 对话润色、AI 职业照、二维码工具、56 套简历模板与可视�
 | UI / 语言 | Ant Design 5 + React 18 + TypeScript |
 | 请求 | axios（统一封装于 `src/lib/api.ts`） |
 | 图表 / 对比 | ECharts（echarts-for-react）、diff |
-| 上传 | react-dropzone |
+| 上传 | react-dropzone；两阶段进度条 `ResumeUploadProgress.tsx` + `useResumeUpload`（`resumes:changed` 事件 + `visibilitychange` 做同标签页跨路由刷新） |
+| 过程可视化 | `components/optimize/OptimizeTrace.tsx`（阶段时间线，随后端 `stage` 推进，单步耗时/实时旁白/可收起） |
 | 排版引擎 | 自研 `lib/layout/*`（mm 坐标画布、分页估算、溢出检测、HTML 渲染） |
 
 ### 大模型
@@ -93,10 +97,10 @@ AI 对话润色、AI 职业照、二维码工具、56 套简历模板与可视�
 ```mermaid
 flowchart TB
     FE[Next.js 14 前端<br/>Ant Design 5 + axios]
-    subgraph API["API 层 · FastAPI (/api) 26 个路由模块 · 189 个端点"]
-        GW[main.py<br/>JWT 鉴权 / 限流 / CORS]
+    subgraph API["API 层 · FastAPI (/api) 28 个路由模块 · 约 236 个端点"]
+        GW[main.py<br/>JWT 鉴权 / 限流 / CORS<br/>日志按天落盘 TimedRotatingFileHandler]
         DOM[业务路由<br/>auth · user · resumes · jobs<br/>optimize · match · batch · ats<br/>scoring · analysis · refine · export<br/>capability · applications<br/>interview · interview_tracks]
-        ADM[admin · files · insights<br/>communications · email_templates<br/>templates · ai_photo · polish<br/>search · messages]
+        ADM[admin · files · insights<br/>communications · email_templates<br/>templates · ai_photo · polish<br/>certs · learning · resume_import<br/>search · messages]
     end
     subgraph SVC["服务层"]
         PARSER[resume_parser / job_parser<br/>视觉 + OCR]
@@ -106,9 +110,11 @@ flowchart TB
         DLV[delivery_email / form_delivery<br/>guide_pack / imap_poller]
         POLISH[polish_chat<br/>SSE / 快照冻结]
         STORE[storage<br/>HMAC 签名代理 URL]
+        CERT[cert_catalog / cert_recommend<br/>证书资源库 + AI 推荐白名单]
+        DISC[job_discovery<br/>岗位发现画像]
     end
     LLM[(LLM API<br/>OpenAI 兼容)]
-    PG[(PostgreSQL 16<br/>36 张表)]
+    PG[(PostgreSQL 16<br/>37 张表)]
     RD[(Redis 7)]
     UP[本地 uploads/<br/>或 S3]
 
@@ -117,6 +123,8 @@ flowchart TB
     DOM --> PARSER --> LLM
     DOM --> AGENT --> LLM
     DOM --> PDF & QR & DLV & POLISH
+    DOM --> CERT --> LLM
+    DOM --> DISC
     ADM --> STORE --> UP
     SVC --> PG & RD
 ```
@@ -128,6 +136,9 @@ flowchart TB
   （`/api/files/{key}?exp=&sig=`）访问；`raw_text` 入库前 AES 加密；日志经脱敏过滤器。
 - **自愈降级**：LLM 无 Key → Mock；PDF 渲染 Playwright → WeasyPrint → ReportLab。
 - **进程内异步任务**：`/optimize/async` 用 `asyncio.create_task` + Redis 状态轮询 + `task_recovery` 补偿，未走 Celery。
+- **过程可观测**：优化任务在 Redis 状态中写 `stage`/`steps`，前端据此渲染思考时间线；阶段旁白与耗时均来自真实进度，不伪造百分比。
+- **功能开关（展示层）**：`frontend/src/lib/feature-flags.ts` 集中控制评分 / ATS / 面试追踪 / 批量优化的入口显隐，后端接口与数据不受影响，改回 `true` 即可恢复，用于「暂时隐藏而非删除」。
+- **日志按天落盘**：`backend/run.py` 配 `TimedRotatingFileHandler` 写 `logs/backend.log`，保留 7 天，配合脱敏过滤器。
 - **模板单一事实源**：56 套模板在 `template_meta.py`（后端）、`app/templates/*.html`（Jinja）、
   `templates-register.tsx`（前端）三处登记，pre-commit 自动校验一致性（1757 项断言）。
 - **投递合规红线**：表单通道只做预填引导（robots 从严 + 字段白名单），**绝无自动提交**。
@@ -140,29 +151,31 @@ flowchart TB
 智能简历/
 ├── backend/                        # FastAPI 后端
 │   ├── app/
-│   │   ├── main.py                 # 入口：注册 26 个路由模块 + 日志脱敏 + create_all
+│   │   ├── main.py                 # 入口：注册 28 个路由模块 + 日志脱敏 + create_all
 │   │   ├── config.py               # Settings(BaseSettings)，env_file=".env"
 │   │   ├── database.py             # engine / Base（async）
-│   │   ├── api/                    # 路由层（26 个模块，189 个端点）
-│   │   ├── models/                 # ORM 模型（36 张表）
+│   │   ├── api/                    # 路由层（28 个模块，约 236 个端点；含 certs / learning / resume_import）
+│   │   ├── models/                 # ORM 模型（37 张表）
 │   │   ├── schemas/                # Pydantic 请求/响应模型
-│   │   ├── services/               # 业务服务（解析 / 优化 / 渲染 / 投递 / 润色 / 二维码 / 模板…）
+│   │   ├── services/               # 业务服务（解析 / 优化 / 渲染 / 投递 / 润色 / 二维码 / 模板 / 证书推荐 / 岗位发现…）
 │   │   ├── core/                   # security · deps · crypto · errors · llm_policy · file_security · log_filter
 │   │   └── prompts/                # LLM Prompt 模板
 │   ├── tests/                      # pytest 173 项（tests/ 目录口径）
 │   ├── alembic/                    # 迁移脚本
-│   ├── run.py                      # 启动入口（处理 Windows ProactorEventLoop）
+│   ├── run.py                      # 启动入口（处理 Windows ProactorEventLoop + 日志按天落盘）
 │   └── requirements.txt
 ├── frontend/                       # Next.js 14 前端
 │   └── src/
 │       ├── lib/api.ts              # axios 客户端 + 全部接口封装
 │       ├── lib/templates-register.tsx  # 56 套模板前端唯一注册入口
+│       ├── lib/feature-flags.ts    # 功能开关（评分/ATS/面试追踪/批量优化入口显隐）
 │       ├── lib/layout/             # 可视化排版引擎（buildLayout / renderHtml / paging / estimate…）
-│       ├── app/                    # 33 个页面（/ · /resumes · /jobs · /match · /batch · /ats
-│       │                           #   /learning · /versions · /scoring · /interview · /interviews
+│       ├── app/                    # 31 个页面（/ · /resumes · /jobs · /match · /batch · /ats
+│       │                           #   /learning · /certs · /versions · /scoring · /interview · /interviews
 │       │                           #   /applications · /capability · /qrcode · /photo · /history/[id]
 │       │                           #   /templates · /messages · /recycle · /admin …）
-│       ├── components/             # 通用组件 + optimize/ + ios/ + layout-editor/ + polish/PolishDock
+│       ├── components/             # 通用组件 + optimize/（含 OptimizeTrace 思考时间线）
+│       │                           #   + ios/ + layout-editor/ + polish/PolishDock + ResumeUploadProgress
 │       └── types/                  # TypeScript 类型
 ├── scripts/                        # 47 个 verify_*.py E2E / 守护脚本（pytest 之外的回归基线）
 ├── docker/
@@ -200,15 +213,35 @@ sequenceDiagram
     A->>C: encrypt_field(raw_text) → AES
     A->>DB: 写入 resumes（密文）
     U->>A: POST /api/optimize/async
-    A->>R: task 状态 = processing
-    A->>L: optimize_resume（llm_policy 预检 + 自动降级）
+    A->>R: task 状态 = pending（写入 stage/steps）
+    loop 每 2s 轮询 GET /api/optimize/async/{id}
+        A->>L: analyze_match / optimize_resume / generate_changes（llm_policy 预检 + 降级）
+        A->>R: 推进 stage: match→rewrite→changes→pdf→done
+        R-->>U: stage + progress → OptimizeTrace 时间线前进一步
+    end
     A->>DB: 写入 optimized_resumes
-    A->>R: task 状态 = done
-    U->>A: 轮询任务状态
     U->>A: POST /api/optimize/render
     A->>G: 三档降级渲染（56 套模板 + @page 分页）
     G-->>U: 签名代理 URL 下载
 ```
+
+### 优化过程可视化（OptimizeTrace）
+
+点击「立即优化」后，等待不再是单个转圈提示，而是一条**逐步展开的 agent 式思考时间线**：
+
+```
+● AI 正在处理你的简历      已用时 23 秒   3/6   收起   停止
+│ ✓ 准备任务          0s  正在校验简历与岗位信息…
+│ ✓ 匹配分析         11s  逐条比对岗位要求，定位能力缺口…
+│ ◐ 内容改写               正在优化简历内容…（后端实时旁白）
+│ ○ 生成说明               整理每处改动原因…
+│ ○ 生成 PDF               套用版式排版…
+│ ○ 完成                   已归档，可查看前后对比…
+```
+
+- 阶段 `pending → match → rewrite → changes → pdf → done` 由后端 `api/optimization.py` 的 `OPTIMIZE_STEPS` 定义并随任务状态下发；直接渲染（跳过 AI）走三段短流程 `OPTIMIZE_RENDER_STEPS`。
+- 每步耗时按相邻阶段到达时间差计算，当前节点旁白直接取后端 `progress` 文案——**不编造百分比**，进度卡住时不会假装在动。
+- 结束后时间线保留供回看，下一次发起时重置；失败/停止在中断节点标红并显示原因。
 
 ### AI 润色悬浮窗（编辑器内）
 
@@ -233,16 +266,16 @@ middleware 只判 cookie 有无票 → 前端 AuthGatekeeper 全局门 + 单飞�
 
 ## 数据模型
 
-共 **36 张表**（ORM 模型）；字段定义以 `public.sql` 为准。
+共 **37 张表**（ORM 模型）；字段定义以 `public.sql` 为准。
 
 | 域 | 表 |
 | --- | --- |
 | 账户 | `users` `user_devices` `admins` `verification_codes` `user_quotas` |
-| 简历与岗位 | `resumes`（`raw_text` 密文） `optimized_resumes` `job_images` `resume_templates` |
+| 简历与岗位 | `resumes`（`raw_text` 密文） `optimized_resumes` `job_images` `resume_templates` `job_profiles`（岗位发现画像） |
 | 优化与任务 | `batch_optimizations` `batch_job_tasks` `feedbacks` |
 | 润色 | `polish_sessions` `polish_messages` |
 | 投递 | `applications` `delivery_events` |
-| 面试 | `interview_sessions` `interview_questions` `interview_tracks` |
+| 面试 | `interview_sessions` `interview_questions` `interview_messages`（对话式消息） `interview_tracks` |
 | 能力测评 | `capability_assessments` |
 | 通信 | `communications` `email_templates` `email_suppressions` |
 | 运营 | `orders` `quota_packages` `support_tickets` `ticket_replies` `messages` |
@@ -257,7 +290,7 @@ middleware 只判 cookie 有无票 → 前端 AuthGatekeeper 全局门 + 单飞�
 
 ## API 概览
 
-统一前缀 `/api`，鉴权接口一律 Bearer access token。26 个路由模块、约 **189 个端点**，注册见 `backend/app/main.py`。
+统一前缀 `/api`，鉴权接口一律 Bearer access token。28 个路由模块、约 **236 个端点**，注册见 `backend/app/main.py`。
 
 | 前缀 | 代表端点 | 说明 |
 | --- | --- | --- |
@@ -265,7 +298,7 @@ middleware 只判 cookie 有无票 → 前端 AuthGatekeeper 全局门 + 单飞�
 | `/api/user` | `GET /profile` `PUT /profile` `POST /avatar` `GET /export-data` | 个人资料 |
 | `/api/resumes` | `POST /upload` `GET /stats` `GET /trash` `POST /batch-delete` | 简历 CRUD / 收藏 / 回收站 |
 | `/api/jobs` | `POST /upload` `GET /categories` `PUT /{id}/primary` | 岗位 JD 管理与解析 |
-| `/api/optimize` | `POST /` `POST /quick` `GET /diff` `POST /render` `GET /probe` `GET /versions` `save` `export-layout` | 优化核心链路 + 优化前提问 + 多版本指标 + 排版画布回写 |
+| `/api/optimize` | `POST /` `POST /async` `GET /async/{id}` `POST /quick` `GET /diff` `POST /render` `GET /probe` `GET /versions` `save` `export-layout` | 优化核心链路 + 异步任务与阶段状态 + 优化前提问 + 多版本指标 + 排版画布回写 |
 | `/api/match` | `POST /` `POST /rank` | 人岗匹配度（rank 含 `skipped_items` 未解析岗位明细） |
 | `/api/applications` | `POST /` `POST /{id}/withdraw` | 投递管理（三通道，防重 409） |
 | `/api/interview-tracks` | — | 面试追踪看板 |
@@ -278,6 +311,8 @@ middleware 只判 cookie 有无票 → 前端 AuthGatekeeper 全局门 + 单飞�
 | `/api/interview` | `POST /sessions` `POST /sessions/{id}/chat`(SSE) `GET /sessions` `GET /bookmarks` | 模拟押题（对话式；`POST /generate` 为旧快速押题） |
 | `/api/capability` | `GET /jobs` `POST /jobs/{id}/assessments` `GET /ranking` | 岗位能力测评 |
 | `/api/learning` | `GET /job-types` `POST /path` | 学习推荐路线（阶段化路径 + 资源，限流 3/60s） |
+| `/api/certs` | `GET /catalog` `POST /recommend` | 行业证书推荐（资源库 + AI 推荐，链接白名单；后端 2×300s / 前端 630s） |
+| `/api/resume-import` | `POST /parse` | 简历文件导入解析（第三方格式 → 结构化） |
 | `/api/templates` | — | 56 套简历模板（元数据 / 预览） |
 | `/api/ai-photo` | `POST /generate` | AI 职业照 |
 | `/api/polish` | `POST /sessions` `POST /chat`(SSE) `GET /sessions` | AI 对话润色（chat 支持携带编辑器草稿 context） |
@@ -318,9 +353,10 @@ middleware 只判 cookie 有无票 → 前端 AuthGatekeeper 全局门 + 单飞�
 | 4 | 删除账户无自动清理 | 30 天冻结 + Celery 未启用 | 冻结数据可能永不清理 |
 | 5 | 测试需本地依赖 | CI 仅跑自包含 pytest；完整回归需本机 DB / Redis / Playwright | 部分用例（49 个 E2E 守护）未纳入 CI |
 | 6 | 部分历史文档过时 | 根目录诊断类文档为旧版结论 | 以 `docs/` 交付文档与代码为准 |
+| 7 | 证书推荐生成慢 | LLM 单次 3~7 分钟，后端上界 600s / 前端 630s | 等待期建议展示进度，勿调低超时造成前端先超时 |
 
 > 已解决：~~模型路由未接入~~（现 `model_resolver` 优先 `model_routing` 表动态路由，`llm_policy` 自动降级 + 预检）。
 
 ---
 
-_本概述依据当前代码实测整理（2026-11-03）；代码为唯一事实来源，如有冲突以代码为准。_
+_本概述依据当前代码实测整理（2026-11-03，2026-12-08 增补证书推荐 / 可视化思考过程 / 功能开关 / 上传进度 / 日志落盘）；代码为唯一事实来源，如有冲突以代码为准。_

@@ -16,6 +16,7 @@ from app.api import capability
 from app.api import templates as templates_api
 from app.api import ai_photo
 from app.api import polish as polish_api
+from app.api import resume_import as resume_import_api
 from app.api import cert_recommend
 from app.api import learning
 from app.core.log_filter import install_sensitive_log_filter
@@ -105,6 +106,7 @@ app.include_router(ai_photo.router, tags=["AI Photo"])
 app.include_router(cert_recommend.router, tags=["Cert Recommend"])
 app.include_router(learning.router, tags=["Learning Path"])
 app.include_router(polish_api.router, tags=["AI Polish"])
+app.include_router(resume_import_api.router, tags=["Resume Import"])
 
 
 @app.get("/health")
